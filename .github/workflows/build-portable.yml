@@ -36,6 +36,12 @@ jobs:
           Copy-Item blender_ttf_glyph_editor_4.py DesktopApp/Assets/blender_ttf_glyph_editor_4.py
           Copy-Item glyph-editor.html DesktopApp/Assets/glyph-editor.html
 
+      - name: Validate embedded glyph editor engines
+        shell: pwsh
+        run: |
+          python tools/validate_glyph_editor.py glyph-editor.html "$env:RUNNER_TEMP\\glyph-editor-check.js"
+          node --check "$env:RUNNER_TEMP\\glyph-editor-check.js"
+
       - name: Publish self-contained application
         run: dotnet publish DesktopApp/UnifiedTools.csproj -c Release -r win-x64 --self-contained true -o publish
 
