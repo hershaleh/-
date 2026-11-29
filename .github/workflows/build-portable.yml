@@ -52,6 +52,11 @@ jobs:
           python tools/validate_glyph_editor.py glyph-editor.html "$env:RUNNER_TEMP\glyph-editor-check.js"
           node --check "$env:RUNNER_TEMP\glyph-editor-check.js"
 
+      - name: Bundle assets into executable resource
+        shell: pwsh
+        run: |
+          Compress-Archive -Path DesktopApp/Assets/* -DestinationPath DesktopApp/Assets.bundle.zip -Force
+
       - name: Publish self-contained application
         run: dotnet publish DesktopApp/UnifiedTools.csproj -c Release -r win-x64 --self-contained true -o publish
 
@@ -60,6 +65,14 @@ jobs:
         run: |
           Copy-Item README-PORTABLE.md publish/README.txt
           Compress-Archive -Path publish/* -DestinationPath Studio-Ivri-Windows-x64-Portable.zip -Force
+
+      - name: Upload standalone EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Ivri-Windows-x64-EXE
+          path: publish/StudioIvri.exe
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload portable package
         uses: actions/upload-artifact@v4
