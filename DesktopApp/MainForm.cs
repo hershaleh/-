@@ -144,7 +144,7 @@ public sealed class MainForm : Form
         cards.Controls.Add(MakeCard("עורך גליפים וגופנים", "טעינת גופני TTF, עריכת עוגני ניקוד ויצירת טבלאות OpenType.", "פתיחת העורך", () => OpenTool("glyph-editor.html", "עורך גליפים וגופנים"), Color.FromArgb(217,119,6)));
 
         var note = new Label {
-            Text = "עורך הספר, העברת הניקוד ועורך הגופנים פועלים מאותה סביבת Windows. בעורך הגופנים זמינות עריכת עוגני ניקוד ויצירת GPOS/GDEF; עריכת קווי המתאר המלאה עדיין בתהליך המרה.",
+            Text = "עורך הספר, העברת הניקוד ועורך הגופנים פועלים מאותה סביבת Windows. עורך הגופנים כולל עריכת קווי מתאר Bézier, עוגני ניקוד ויצירת טבלאות OpenType. נדרשת רשת להפעלת מנוע העיבוד.",
             Dock = DockStyle.Fill, ForeColor = Muted, Font = new Font("Segoe UI", 10),
             TextAlign = ContentAlignment.TopRight, Padding = new Padding(4, 20, 4, 0)
         };
