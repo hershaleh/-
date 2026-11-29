@@ -4,7 +4,7 @@ import re
 import sys
 
 source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
-match = re.search(r"const PY_CODE=(.*?);\\nlet promise=", source, re.S)
+match = re.search(r"const PY_CODE=(.*?);\nlet promise=", source, re.S)
 if not match:
     raise SystemExit("Could not locate embedded Python engine")
 python_source = json.loads(match.group(1))
