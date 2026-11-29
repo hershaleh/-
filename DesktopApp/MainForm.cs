@@ -1,6 +1,8 @@
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System.Diagnostics;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Drawing.Drawing2D;
 
 namespace UnifiedTools;
@@ -31,9 +33,47 @@ public sealed class MainForm : Form
         RightToLeft = RightToLeft.Yes;
         RightToLeftLayout = true;
 
-        assetsPath = Path.Combine(AppContext.BaseDirectory, "Assets");
+        assetsPath = PrepareAssets();
         BuildShell();
         Shown += async (_, _) => await InitializeWebView();
+    }
+
+
+    private static string PrepareAssets()
+    {
+        const string resourceName = "StudioIvri.Assets.bundle.zip";
+        var root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "StudioIvri");
+        var destination = Path.Combine(root, "Assets");
+        var marker = Path.Combine(destination, ".bundle-sha256");
+
+        using var resource = typeof(MainForm).Assembly.GetManifestResourceStream(resourceName);
+        if (resource is null)
+        {
+            var developmentAssets = Path.Combine(AppContext.BaseDirectory, "Assets");
+            if (Directory.Exists(developmentAssets)) return developmentAssets;
+            throw new InvalidOperationException("The embedded application assets are missing.");
+        }
+
+        using var memory = new MemoryStream();
+        resource.CopyTo(memory);
+        var hash = Convert.ToHexString(SHA256.HashData(memory.ToArray()));
+        if (File.Exists(marker) && File.ReadAllText(marker) == hash &&
+            File.Exists(Path.Combine(destination, "book.html")))
+            return destination;
+
+        Directory.CreateDirectory(root);
+        var staging = Path.Combine(root, "Assets.new");
+        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        Directory.CreateDirectory(staging);
+        memory.Position = 0;
+        ZipFile.ExtractToDirectory(memory, staging);
+
+        File.WriteAllText(Path.Combine(staging, ".bundle-sha256"), hash);
+        if (Directory.Exists(destination)) Directory.Delete(destination, true);
+        Directory.Move(staging, destination);
+        return destination;
     }
 
     private void BuildShell()
