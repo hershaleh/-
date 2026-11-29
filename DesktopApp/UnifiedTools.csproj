@@ -18,8 +18,6 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Assets\**\*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <EmbeddedResource Include="Assets.bundle.zip" LogicalName="StudioIvri.Assets.bundle.zip" />
   </ItemGroup>
 </Project>
