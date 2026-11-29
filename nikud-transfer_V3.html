@@ -233,7 +233,7 @@ function getEngine(){
     setStatus("טוען את מנוע הפייתון (בפעם הראשונה כ-10 עד 20 שניות)...");
     const base = "https://studio.local/pyodide/";
     await loadScript(base+"pyodide.js");
-    const py = await loadPyodide({indexURL: base});
+    const py = await loadPyodide({indexURL: base, packageBaseUrl: "https://cdn.jsdelivr.net/pyodide/v"+PYODIDE_VERSION+"/full/"});
     await py.loadPackage(["fonttools","numpy"]);
     try { py.FS.mkdirTree("/home/pyodide"); } catch(e) {}
     for (const [name, code] of Object.entries(MODULES)) py.FS.writeFile("/home/pyodide/"+(name.endsWith(".py")?name:name+".py"), code);
