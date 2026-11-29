@@ -61,7 +61,7 @@ public sealed class MainForm : Form
         AddNav("⌂", "ראשי", () => ShowHome());
         AddNav("▤", "עורך הספר", () => OpenTool("book.html", "עורך הספר"));
         AddNav("◌", "העברת ניקוד", () => OpenTool("nikud-transfer_V3.html", "העברת ניקוד"));
-        AddNav("א", "עורך גליפים וגופנים", () => ShowFontEditorInfo());
+        AddNav("א", "עורך גליפים וגופנים", () => OpenTool("glyph-editor.html", "עורך גליפים וגופנים"));
 
         var footer = new Label {
             Text = "גרסה ראשונית · עבודה מקומית",
@@ -141,7 +141,7 @@ public sealed class MainForm : Form
         home.Controls.Add(cards);
         cards.Controls.Add(MakeCard("עורך הספר", "עימוד, עריכת טקסט, ניקוד וכלי עבודה לספרים.", "פתיחת העורך", () => OpenTool("book.html", "עורך הספר"), Color.FromArgb(79,70,229)));
         cards.Controls.Add(MakeCard("העברת ניקוד", "העברת ניקוד בין גופנים וכלי בדיקה ותיקון.", "פתיחת הכלי", () => OpenTool("nikud-transfer_V3.html", "העברת ניקוד"), Color.FromArgb(13,148,136)));
-        cards.Controls.Add(MakeCard("עורך גליפים וגופנים", "כלי ייעודי לעריכת אותיות, עוגנים ומבנה גופן.", "פרטים", ShowFontEditorInfo, Color.FromArgb(217,119,6)));
+        cards.Controls.Add(MakeCard("עורך גליפים וגופנים", "טעינת גופני TTF, עריכת עוגני ניקוד ויצירת טבלאות OpenType.", "פתיחת העורך", () => OpenTool("glyph-editor.html", "עורך גליפים וגופנים"), Color.FromArgb(217,119,6)));
 
         var note = new Label {
             Text = "הערה: עורך הספר וכלי העברת הניקוד נטענים מתוך קבצים מקומיים.\nרכיב עריכת הגליפים המקורי נכתב כתוסף ל־Blender, ולכן נדרש לו מימוש עצמאי לפני שיוכל לפעול כאן.",
@@ -206,12 +206,5 @@ public sealed class MainForm : Form
         web.CoreWebView2.Navigate($"https://studio.local/{Uri.EscapeDataString(file)}");
     }
 
-    private void ShowFontEditorInfo()
-    {
-        pageTitle.Text = "עורך גליפים וגופנים";
-        web.Visible = false;
-        MessageBox.Show(
-            "קובץ המקור של עורך הגליפים הוא תוסף Blender (Python API).\n\nכדי לשלב אותו כתוכנת Windows עצמאית, יש להמיר את פעולות העריכה, התצוגה ושמירת הגופן למנוע עצמאי.\n\nהכרטיסייה נשמרה בממשק, והרכיב יסומן כממתין עד להשלמת הפורט.",
-            "הרכיב בתהליך התאמה", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
+
 }
