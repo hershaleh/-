@@ -231,7 +231,7 @@ function getEngine(){
   if (window.__NK_MOCK) return Promise.resolve(window.__NK_MOCK);
   if (!enginePromise) enginePromise = (async()=>{
     setStatus("טוען את מנוע הפייתון (בפעם הראשונה כ-10 עד 20 שניות)...");
-    const base = "https://cdn.jsdelivr.net/pyodide/v"+PYODIDE_VERSION+"/full/";
+    const base = "https://studio.local/pyodide/";
     await loadScript(base+"pyodide.js");
     const py = await loadPyodide({indexURL: base});
     await py.loadPackage(["fonttools","numpy"]);
