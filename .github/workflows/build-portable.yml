@@ -35,6 +35,9 @@ jobs:
           Copy-Item nikud-transfer_V3.html DesktopApp/Assets/nikud-transfer_V3.html
           Copy-Item blender_ttf_glyph_editor_4.py DesktopApp/Assets/blender_ttf_glyph_editor_4.py
           Copy-Item glyph-editor.html DesktopApp/Assets/glyph-editor.html
+          New-Item -ItemType Directory -Force DesktopApp/Assets/pyodide | Out-Null
+          npm install --prefix pyodide-temp pyodide@0.27.7 --no-audit --no-fund
+          Copy-Item -Recurse -Force pyodide-temp/node_modules/pyodide/* DesktopApp/Assets/pyodide/
 
       - name: Validate embedded glyph editor engines
         shell: pwsh
