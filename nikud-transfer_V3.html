@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מעביר ניקוד</title>
+<style>
+/* Layout: one working column. Inputs on top, live preview in the middle, anchor editor below. */
+:root{
+  --bg:#f3f5f4; --panel:#ffffff; --fg:#1b2422; --muted:#5d6b67; --line:#d5dcd9;
+  --accent:#0b7a6e; --accent-fg:#ffffff; --mark:#c2410c; --ok:#15803d; --err:#b42318;
+  --ui:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  --mono:ui-monospace,Consolas,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121816; --panel:#1b2421; --fg:#e7eeeb; --muted:#9aaaa4; --line:#2e3b37;
+  --accent:#3dc4b2; --accent-fg:#06201c; --mark:#fb923c; --ok:#4ade80; --err:#f87171; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#121816; --panel:#1b2421; --fg:#e7eeeb; --muted:#9aaaa4; --line:#2e3b37;
+  --accent:#3dc4b2; --accent-fg:#06201c; --mark:#fb923c; --ok:#4ade80; --err:#f87171; color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--ui);
+  padding-block:24px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font-size:24px;margin:0 0 2px;letter-spacing:-.01em}
+h2{font-size:16px;margin:0 0 12px}
+p.lead{margin:0;color:var(--muted);max-width:68ch}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px;min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:640px){.grid2{grid-template-columns:1fr}}
+.drop{border:1.5px dashed var(--line);border-radius:6px;padding:16px;min-height:112px;display:flex;flex-direction:column;
+  gap:6px;justify-content:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent);outline:none}
+.drop b{font-size:14px}.drop span{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.drop.full{border-style:solid;border-color:var(--accent)}
+.opts{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;margin-top:16px}
+.opts label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.opts label.chk{flex-direction:row;align-items:center;gap:6px;color:var(--fg)}
+input[type=number],input[type=text],textarea{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:6px 8px;font:inherit}
+input[type=number]{width:88px;direction:ltr;text-align:left}
+input[type=text]{width:190px;direction:ltr;text-align:left}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:inherit;border-radius:4px;border:1px solid var(--line);background:var(--panel);color:var(--fg);padding:8px 14px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+#status{color:var(--muted);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}#status.err{color:var(--err)}#status.ok{color:var(--ok)}
+pre#report{margin:12px 0 0;white-space:pre-wrap;font:12.5px/1.5 var(--mono);color:var(--muted);direction:ltr;text-align:left}
+textarea{width:100%;min-height:60px;font-size:15px;resize:vertical}
+.samples{display:flex;flex-direction:column;gap:0;margin-top:12px}
+.sample{border-top:1px solid var(--line);padding:6px 0 10px}
+.sample small{display:block;color:var(--muted);font-size:12px}
+.sample .t{font-size:var(--fs,44px);line-height:1.6;overflow-wrap:anywhere;min-height:1.6em}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.editor{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px}
+@media (max-width:760px){.editor{grid-template-columns:1fr}}
+#letters{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px;align-content:start;max-height:360px;overflow:auto}
+#letters button{padding:4px 0;font-size:22px;line-height:1.3;font-family:var(--face,inherit)}
+#letters button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+#letters button.edited::after{content:"•";font-size:12px;color:var(--mark);margin-inline-start:1px;vertical-align:top}
+#canvasWrap{background:var(--bg);border:1px solid var(--line);border-radius:6px;min-width:0}
+svg#cv{display:block;width:100%;height:auto;max-height:420px;touch-action:none;user-select:none}
+.glyph{fill:var(--fg);opacity:.88;pointer-events:none}.mk{fill:var(--mark);opacity:.9;pointer-events:none}.mg{pointer-events:none}
+.guide{stroke:var(--line);stroke-width:2;vector-effect:non-scaling-stroke}
+.dot{fill:var(--accent);stroke:var(--panel);stroke-width:3;cursor:grab}
+.dot.edited{fill:var(--mark)}
+.ghandle{fill:none;stroke:var(--accent);stroke-width:3;stroke-dasharray:6 4;cursor:move;vector-effect:non-scaling-stroke;pointer-events:all}.ghandle.below{stroke:var(--mark)}
+.arow.grow{border-bottom:1px solid var(--line);margin-bottom:4px}
+#anchors{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.arow{direction:ltr;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.arow .ch{font-size:22px;min-width:28px;text-align:center;font-family:var(--face,inherit)}
+.arow input{width:78px}
+.hint{color:var(--muted);font-size:13px;margin:8px 0 0}
+.note{font-size:13px;color:var(--muted);margin:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-bottom:10px}
+select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:6px 8px;font:inherit;max-width:100%}
+.mg.faint .mk{opacity:.3}.dot.faint{opacity:.6}
+.arow{direction:rtl;padding:4px;border-radius:4px}
+.arow.sel{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.arow .pick{flex:1 1 230px;text-align:start;font-family:var(--face,inherit),var(--ui);font-size:14px}
+.arow .pick[aria-pressed=true]{border-color:var(--accent);font-weight:600}
+.combo{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.combo h3{font-size:15px;margin:0 0 6px}
+.combo .sample .t{font-size:64px}
+.mark-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:7px;margin:10px 0 0}
+.mark-choices label{display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--line);border-radius:5px;cursor:pointer;font-size:13px}
+.mark-choices label:hover{border-color:var(--accent)}
+.mark-choices .mark-char{font-size:22px;font-family:var(--face,inherit);line-height:1.1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{padding:3px 9px;font-size:13px}.chip .g{font-size:20px;vertical-align:middle}
+.chip[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:6px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>מעביר ניקוד וטעמים</h1>
+  <p class="lead">מעלים פונט שהניקוד והטעמים שלו מושלמים ופונט יעד. הכלי מעתיק את גליפי הניקוד והטעמים, מחשב מחדש את העוגנים על האותיות של פונט היעד, ומעתיק את חוקי ההחלפה והמיקום. הכול רץ בדפדפן, הקבצים לא עולים לשום שרת.</p>
+</header>
+
+<section aria-labelledby="h-in">
+  <h2 id="h-in">1. פונטים</h2>
+  <div class="grid2">
+    <div class="drop" id="dropSrc" tabindex="0" role="button" aria-label="בחירת פונט מקור"><b>פונט מקור (ניקוד מושלם)</b><span id="nameSrc">גררו לכאן קובץ TTF / OTF / WOFF, או לחצו לבחירה</span></div>
+    <div class="drop" id="dropDst" tabindex="0" role="button" aria-label="בחירת פונט יעד"><b>פונט יעד (מקבל את הניקוד)</b><span id="nameDst">גררו לכאן קובץ TTF / WOFF, או לחצו לבחירה</span></div>
+  </div>
+  <input type="file" id="fileSrc" accept=".ttf,.otf,.woff,.woff2" hidden>
+  <input type="file" id="fileDst" accept=".ttf,.otf,.woff,.woff2" hidden>
+  <div class="opts">
+    <label class="chk"><input type="checkbox" id="kNikud" checked> ניקוד</label>
+    <label class="chk"><input type="checkbox" id="kTaamim" checked> טעמים</label>
+    <label class="chk"><input type="checkbox" id="kShevaNa" checked> התאמת שווא נע (U+05C8) לשווא הרגיל</label>
+    <label class="chk"><input type="checkbox" id="kOgonek" checked> U+0328 יציג את אותו גליף (עובד גם בדפדפנים שלא מכירים U+05C8)</label>
+    <label>גודל סימנים (×)<input type="number" id="markScale" value="1" min="0.5" max="1.6" step="0.05"></label>
+    <label>הזזת עוגנים אופקית<input type="number" id="adx" value="0" step="5"></label>
+    <label>הזזת עוגנים אנכית (הכול)<input type="number" id="ady" value="0" step="5"></label>
+    <label title="ניקוד וטעמים שיושבים מתחת לאות. ערך שלילי מוריד אותם. תיקונים ידניים זזים איתם.">הזזה אנכית: תחתון<input type="number" id="adyBelow" value="0" step="5"></label>
+    <label title="ניקוד וטעמים שיושבים מעל האות. ערך חיובי מעלה אותם. תיקונים ידניים זזים איתם.">הזזה אנכית: עליון<input type="number" id="adyAbove" value="0" step="5"></label>
+    <label>שם משפחת הפונט החדש<input type="text" id="family" placeholder="ברירת מחדל: שם פונט היעד"></label>
+  </div>
+  <details id="selectMarks" style="margin-top:16px" open>
+    <summary style="font-weight:600;color:var(--fg)">בחירה פרטנית: אילו סימנים להחליף?</summary>
+    <p class="note" style="margin:8px 0">מסומן = העתק מהמקור. לא מסומן = השאר את הגליף ואת המיקום הקיים בגופן היעד. ניתן להשאיר למשל דגש או חולם ללא שינוי.</p>
+    <div class="bar" style="margin:8px 0"><button type="button" id="markAll">החלף הכול</button><button type="button" id="markNone">השאר הכול</button></div>
+    <div id="markChoices" class="mark-choices"></div>
+  </details>
+  <div class="bar">
+    <button class="primary" id="go" disabled>העבר ניקוד</button>
+    <span id="status" role="status"></span>
+  </div>
+  <pre id="report" hidden></pre>
+</section>
+
+<section aria-labelledby="h-pv">
+  <h2 id="h-pv">2. תצוגה מקדימה</h2>
+  <div class="row">
+    <textarea id="txt" aria-label="טקסט לבדיקה">שָׁלוֹם שָׂדֶה י׈ֽרוּשָׁלָיִם יְֽר֫וּשָׁלָ֥͏ִם בְּרֵאשִׁ֖ית בָּרָ֣א אֱלֹהִ֑ים אֵ֥ת הַשָּׁמַ֖יִם וְאֵ֥ת הָאָֽרֶץ׃</textarea>
+  </div>
+  <div class="bar" style="margin-top:8px">
+    <button id="stress">בדיקת עומס: כל אות עם כל ניקוד</button>
+    <label class="row" style="font-size:13px;color:var(--muted)">גודל <input type="number" id="fs" value="44" min="16" max="120" step="4"></label>
+  </div>
+  <div class="samples">
+    <div class="sample"><small>פונט המקור</small><div class="t" id="pvSrc" lang="he" dir="rtl"></div></div>
+    <div class="sample"><small>פונט היעד, לפני</small><div class="t" id="pvDst" lang="he" dir="rtl"></div></div>
+    <div class="sample"><small>פונט היעד, אחרי ההעברה</small><div class="t" id="pvOut" lang="he" dir="rtl"></div></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-ed" id="edSec" hidden>
+  <h2 id="h-ed">3. תיקון עוגנים וניסוי שילובים</h2>
+  <p class="note" style="margin-bottom:12px">בפונט המקור אותו סימן לא תמיד יושב באותו מקום: הפונט מחליף אותו בגרסה אחרת לפי ההקשר, למשל כשיש דגש או סימן נוסף על האות, ולכל גרסה יש עוגן משלו. לכן כל שורה כאן היא עוגן אחד, ועל האות או סימן הבסיס מוצג רק העוגן שנבחר. טעמים המחוברים לניקוד או לטעם אחר נערכים באמצעות בחירת סימן הבסיס בצד ימין. נקודת שין ימנית ושמאלית מקבלות עוגנים עצמאיים על האות ש׳, גם כאשר הפונט המקורי אינו מספק עוגן ישיר. אפשר לסנן לפי סימן, וגם לסמן למטה שילוב ולראות איך הוא מוצג בפועל. גוררים את הנקודה, ואחרי התיקון לוחצים "החל תיקונים".</p>
+  <div class="editor">
+    <div><p class="note" style="margin-bottom:8px">בחרו אות או סימן בסיס (לעוגני טעם על ניקוד):</p><div id="letters" role="group" aria-label="אותיות וסימני בסיס"></div></div>
+    <div style="min-width:0">
+      <div class="toolbar">
+        <label class="row" style="font-size:13px;color:var(--muted)">עוגנים של ניקוד או טעם <select id="markFilter"></select></label>
+        <label class="chk"><input type="checkbox" id="showAll"> הצג גם את שאר העוגנים (מעומעם)</label>
+      </div>
+      <div id="canvasWrap"><svg id="cv" role="img" aria-label="עורך עוגנים"></svg></div>
+      <div id="anchors"></div>
+      <div class="bar"><button class="primary" id="apply" disabled>החל תיקונים</button><button id="resetAll" disabled>בטל את כל התיקונים</button><span id="edCount" class="note"></span></div>
+      <div class="combo">
+        <h3>ניסוי שילובים</h3>
+        <p class="note">מסמנים סימנים כדי לראות אותם על האות הנבחרת (או על כל האותיות). זה העיבוד האמיתי של הדפדפן, כולל החלפת וריאציות. סימון סימן מסנן גם את רשימת העוגנים שלו.</p>
+        <div id="chips"></div>
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="cbAll"> הצג על כל האותיות</label>
+        <div class="samples">
+          <div class="sample"><small>בפונט החדש (אחרי הבנייה האחרונה)</small><div class="t" id="cbOut" lang="he" dir="rtl"></div></div>
+          <div class="sample"><small>בפונט המקור</small><div class="t" id="cbSrc" lang="he" dir="rtl"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-dl" id="dlSec" hidden>
+  <h2 id="h-dl">4. הורדה</h2>
+  <div class="bar" style="margin-top:0"><button class="primary" id="dl">הורד TTF</button><span class="note" id="dlName"></span></div>
+  <p class="hint">לפני הפצה, בדקו שהרישיון של שני הפונטים מתיר שינוי והעתקת גליפים.</p>
+</section>
+
+<section aria-labelledby="h-ol" id="olSec">
+  <h2 id="h-ol">5. החלפת גאומטריה בלבד (שלב אחרון, עצמאי)</h2>
+  <p class="note" style="margin-bottom:12px">שלב נפרד שאינו תלוי בשלבים 1 עד 4: טוענים כל פונט מקור וכל פונט יעד (TTF) ובוחרים אילו סימנים להחליף. מועתק רק קו המתאר (Outline) מהמקור, מותאם בדיוק ל-BBox של הגליף ביעד. רוחב, שוליים, מזהי גליפים, עוגנים, GPOS, GSUB, GDEF ושאר הנתונים נשארים בייטים זהים, כך שהפונט מתנהג בדיוק כמו קודם. משתנה רק הצורה של הסימנים שנבחרו.</p>
+  <div class="grid2">
+    <div class="drop" id="dropOSrc" tabindex="0" role="button" aria-label="בחירת פונט מקור לגאומטריה"><b>פונט מקור (הצורה נלקחת ממנו)</b><span id="nameOSrc">גררו לכאן קובץ TTF / OTF / WOFF, או לחצו לבחירה</span></div>
+    <div class="drop" id="dropODst" tabindex="0" role="button" aria-label="בחירת פונט יעד לגאומטריה"><b>פונט יעד (TTF, הצורה מוחלפת בו)</b><span id="nameODst">גררו לכאן קובץ TTF, או לחצו לבחירה</span></div>
+  </div>
+  <input type="file" id="fileOSrc" accept=".ttf,.otf,.woff,.woff2" hidden>
+  <input type="file" id="fileODst" accept=".ttf,.woff" hidden>
+  <div class="bar" style="margin-top:10px">
+    <button type="button" id="oUseSrc" disabled>השתמש בפונט המקור משלב 1</button>
+    <button type="button" id="oUseOut" disabled>השתמש בפונט שנבנה בשלב 3 כיעד</button>
+  </div>
+  <details id="oMarks" style="margin-top:16px" open>
+    <summary style="font-weight:600;color:var(--fg)">בחירה פרטנית: אילו סימנים להחליף?</summary>
+    <p class="note" style="margin:8px 0">מסומן = יוחלף רק הקו הגרפי. לא מסומן = הגליף נשאר בדיוק כמו שהוא. סימן שחסר באחד הפונטים מושבת.</p>
+    <div class="bar" style="margin:8px 0"><button type="button" id="oAll">בחר הכל</button><button type="button" id="oNone">בטל הכל</button><span id="oCount" class="note"></span></div>
+    <div id="oChoices" class="mark-choices"></div>
+  </details>
+  <div class="opts"><label class="chk"><input type="checkbox" id="oVariants"> כלול גם גרסאות של אותו סימן שיש להן אותו שם וסיומת בשני הפונטים (למשל <span dir="ltr">.alt</span>)</label></div>
+  <div class="bar">
+    <button class="primary" id="oGo" disabled>החלף גאומטריה</button>
+    <button id="oDl" disabled>הורד TTF</button>
+    <span id="oStatus" class="note" role="status"></span>
+  </div>
+  <pre id="oReport" hidden style="margin-top:12px;white-space:pre-wrap;font:12.5px/1.5 var(--mono);color:var(--muted);direction:rtl;text-align:right"></pre>
+  <div class="samples">
+    <div class="sample"><small>פונט היעד, לפני</small><div class="t" id="opDst" lang="he" dir="rtl"></div></div>
+    <div class="sample"><small>פונט היעד, אחרי החלפת הגאומטריה</small><div class="t" id="opOut" lang="he" dir="rtl"></div></div>
+    <div class="sample"><small>פונט המקור</small><div class="t" id="opSrc" lang="he" dir="rtl"></div></div>
+  </div>
+</section>
+</main>
+
+<script>
+const MODULES = {"nk_prep.py": "\"\"\"Part 1: prepare the source font (rename glyphs to the destination's names,\nprune to what we need, scale to the destination UPM).\"\"\"\nimport io\nfrom fontTools.ttLib import TTFont\nfrom fontTools import subset\nfrom fontTools.ttLib.scaleUpem import scale_upem\n\nNIKUD = [0x05C8, *range(0x05B0, 0x05BE), 0x05BF, 0x05C1, 0x05C2, 0x05C4, 0x05C5, 0x05C7]\nTAAMIM = list(range(0x0591, 0x05B0))\nLETTERS = [*range(0x05D0, 0x05EB), *range(0x05F0, 0x05F3)]\n\n\ndef mark_codepoints(kinds):\n    cps = []\n    if \"nikud\" in kinds:\n        cps += NIKUD\n    if \"taamim\" in kinds:\n        cps += TAAMIM\n    return set(cps)\n\n\ndef open_renamed(src_bytes, dst_cmap, dst_names, kinds, selected_cps=None):\n    \"\"\"Open the source lazily and rename its glyph order so that\n    - mark glyphs (and mark variants, GDEF class 3) become 'nk.<name>'\n    - base glyphs with a Unicode that the destination also has take the destination's glyph name\n    - everything else becomes 'src.<name>' (it will be pruned away)\n    Returns (font, info).\"\"\"\n    f = TTFont(io.BytesIO(src_bytes), lazy=True)\n    order = f.getGlyphOrder()\n    scmap = f.getBestCmap()\n    wanted = mark_codepoints(kinds)\n    if selected_cps is not None:\n        wanted &= set(selected_cps)\n\n    # Accept legacy source fonts that mapped the mobile sheva to U+0328.\n    # Output only the standard U+05C8 mapping, never the Latin ogonek.\n    if 0x05C8 in wanted and 0x05C8 not in scmap and 0x0328 in scmap:\n        scmap = dict(scmap)\n        scmap[0x05C8] = scmap[0x0328]\n    mark_names = {scmap[c] for c in wanted if c in scmap}\n\n    gdef = f[\"GDEF\"].table if \"GDEF\" in f else None\n    if gdef and gdef.GlyphClassDef:\n        mark_names |= {g for g, c in gdef.GlyphClassDef.classDefs.items() if c == 3}\n    # only keep mark variants that look Hebrew-related: reachable by name from the\n    # chosen marks (prefix match) or listed in cmap inside the chosen ranges\n    base_prefixes = {m.split(\".\")[0] for m in (scmap[c] for c in wanted if c in scmap)}\n    mark_names = {m for m in mark_names\n                  if m.split(\".\")[0] in base_prefixes or m in {scmap.get(c) for c in wanted}}\n    # Preserve combined sheva-meteg glyphs in both legacy and modern fonts. A source may use\n    # ccmp/GSUB to replace a sequence of marks with a single positioned glyph.\n    # Excluding its ligature output causes the marks to stack in the target.\n    if \"GSUB\" in f and f[\"GSUB\"].table.LookupList:\n        reachable = set(mark_names)\n        changed = True\n        while changed:\n            changed = False\n            for lookup in f[\"GSUB\"].table.LookupList.Lookup:\n                for sub in lookup.SubTable:\n                    sub = getattr(sub, \"ExtSubTable\", sub)\n                    if hasattr(sub, \"ligatures\"):\n                        for first, ligatures in sub.ligatures.items():\n                            for lig in ligatures:\n                                components = [first] + list(lig.Component)\n                                if all(c in reachable for c in components) and lig.LigGlyph not in reachable:\n                                    reachable.add(lig.LigGlyph)\n                                    changed = True\n                    if hasattr(sub, \"mapping\"):\n                        for first, outputs in sub.mapping.items():\n                            if first in reachable:\n                                values = outputs if isinstance(outputs, (list, tuple)) else [outputs]\n                                for name in values:\n                                    if name not in reachable:\n                                        reachable.add(name)\n                                        changed = True\n        mark_names = reachable\n\n    cp_of = {}\n    for cp, g in scmap.items():\n        cp_of.setdefault(g, cp)\n\n    new, used, rename = [], set(), {}\n    for g in order:\n        if g in mark_names:\n            if g == scmap.get(0x05C8):\n                n = \"nk.sheva_na\"\n            else:\n                n = \"nk.\" + g\n        elif g in cp_of and cp_of[g] in dst_cmap and cp_of[g] not in wanted:\n            n = dst_cmap[cp_of[g]]\n        elif g == \".notdef\":\n            n = g\n        elif g in dst_names and g not in cp_of:\n            n = g\n        else:\n            n = \"src.\" + g\n        base, i = n, 1\n        while n in used:\n            n = f\"{base}#{i}\"\n            i += 1\n        used.add(n)\n        rename[g] = n\n        new.append(n)\n    f.setGlyphOrder(new)\n    info = {\"rename\": rename, \"marks\": sorted(rename[m] for m in mark_names),\n            \"mark_cps\": {c: rename[scmap[c]] for c in wanted if c in scmap}}\n    return f, info\n\n\ndef prune_and_scale(f, keep_glyphs, dst_upem):\n    \"\"\"Subset to keep_glyphs (no closure), then scale to the destination UPM.\"\"\"\n    opt = subset.Options()\n    opt.layout_closure = False\n    opt.layout_features = [\"*\"]\n    opt.layout_scripts = [\"*\"]\n    opt.glyph_names = True\n    opt.notdef_outline = True\n    opt.notdef_glyph = True\n    opt.hinting = False\n    opt.drop_tables = [\"DSIG\", \"post\", \"name\", \"OS/2\", \"kern\", \"hdmx\", \"VDMX\", \"LTSH\",\n                       \"cvt \", \"fpgm\", \"prep\", \"gasp\", \"FFTM\", \"meta\", \"STAT\", \"avar\", \"fvar\"]\n    opt.name_IDs = [\"*\"]\n    ss = subset.Subsetter(options=opt)\n    ss.populate(glyphs=keep_glyphs)\n    ss.subset(f)\n    if f[\"head\"].unitsPerEm != dst_upem:\n        scale_upem(f, dst_upem)\n    return f\n", "nk_anchors.py": "\"\"\"Part 2: re-derive the base-letter anchors of the source font's mark lookups for\nthe destination font's letter shapes, apply manual overrides.\n\nMost anchors are mapped bbox-relative. The dagesh is special: it must sit in the\nfree space *inside* the destination letter, so its point is searched on the real\noutline of each destination letter (see find_inner_point).\"\"\"\nfrom fontTools.pens.boundsPen import BoundsPen\nfrom fontTools.pens.basePen import BasePen\nfrom fontTools.ttLib.tables import otTables as ot\n\ntry:\n    import numpy as np\nexcept Exception:  # numpy is optional: without it the dagesh falls back to bbox mapping\n    np = None\n\n\ndef _bounds(gs, name):\n    if name not in gs:\n        return None\n    p = BoundsPen(gs)\n    gs[name].draw(p)\n    return p.bounds\n\n\ndef _real(sub):\n    return sub.ExtSubTable if sub.LookupType == 9 or hasattr(sub, \"ExtSubTable\") else sub\n\n\ndef _mk_anchor(x, y):\n    a = ot.Anchor()\n    a.Format = 1\n    a.XCoordinate = int(round(x))\n    a.YCoordinate = int(round(y))\n    return a\n\n\ndef ref_top(gs, names):\n    \"\"\"Uniform letter height of a font: the median yMax of the given letters.\"\"\"\n    tops = sorted(bb[3] for n in names if (bb := _bounds(gs, n)))\n    return tops[len(tops) // 2] if tops else 0\n\n\ndef _edges(bb, top_ref, tol):\n    \"\"\"Vertical edges that marks are anchored to. The bottom is the baseline (0)\n    unless the letter really descends (final kaf/nun/pe/tsadi, qof); the top is the\n    font's uniform letter height unless the letter is taller (lamed).\"\"\"\n    top = top_ref if abs(bb[3] - top_ref) <= tol else max(bb[3], top_ref)\n    bot = 0 if bb[1] >= -tol else bb[1]\n    return top, bot\n\n\ndef map_point(x, y, sb, db, inner=0.25, s_top=None, d_top=None, tol=0, zone=None):\n    \"\"\"Map an anchor point from the source letter bbox to the destination bbox.\n    X: proportional inside the box, constant offset outside it.\n    Y: by zone, so marks line up across letters of different heights:\n      - lower zone (below `inner` of the box): offset kept from the baseline\n        (or from the letter's bottom if the letter descends below it);\n      - upper zone (above 1-`inner`): offset kept from the uniform letter height\n        (or from the letter's top if it is taller, e.g. lamed);\n      - middle (dagesh and friends): proportional inside the box.\n    `zone` (\"above\" / \"below\" / \"mid\") fixes the zone for the whole anchor class,\n    so one mark is treated the same way on every letter; when None the zone is\n    taken from this anchor's own position.\n    Without s_top/d_top it falls back to plain bbox-relative mapping.\"\"\"\n    sx0, sy0, sx1, sy1 = sb\n    dx0, dy0, dx1, dy1 = db\n    sw, sh = (sx1 - sx0) or 1, (sy1 - sy0) or 1\n    dw, dh = dx1 - dx0, dy1 - dy0\n    if x < sx0:\n        nx = dx0 + (x - sx0)\n    elif x > sx1:\n        nx = dx1 + (x - sx1)\n    else:\n        nx = dx0 + (x - sx0) / sw * dw\n    t = (y - sy0) / sh\n    if zone is None:\n        zone = \"mid\" if inner <= t <= 1 - inner else (\"above\" if t > 1 - inner else \"below\")\n    if zone == \"mid\":\n        ny = dy0 + t * dh\n    elif s_top is None or d_top is None:\n        ny = dy1 + (y - sy1) if zone == \"above\" else dy0 + (y - sy0)\n    else:\n        st, sbot = _edges(sb, s_top, tol)\n        dt, dbot = _edges(db, d_top, tol)\n        ny = dt + (y - st) if zone == \"above\" else dbot + (y - sbot)\n    return nx, ny\n\n\ndef class_zone(ts, inner):\n    \"\"\"Zone of one anchor class from the median relative height (0 = bottom of the\n    letter box, 1 = top) of its anchors over all letters.\"\"\"\n    if not ts:\n        return \"mid\"\n    med = sorted(ts)[len(ts) // 2]\n    return \"above\" if med > 1 - inner else (\"below\" if med < inner else \"mid\")\n\n\ndef group_offset(opts, base, zone):\n    \"\"\"Per-letter group handle: (dx, dy) that moves every mark of `zone` on `base`.\"\"\"\n    g = ((opts.get(\"groups\") or {}).get(base) or {}).get(zone)\n    return (g[0], g[1]) if g else (0, 0)\n\n\ndef zone_offset(opts, zone):\n    \"\"\"Total vertical shift for a zone: the global one plus the group one.\"\"\"\n    extra = opts.get(\"dyAbove\", 0) if zone == \"above\" else (opts.get(\"dyBelow\", 0) if zone == \"below\" else 0)\n    return opts.get(\"dy\", 0) + extra\n\n\n# ---- dagesh: find free space inside the letter ---------------------------------\nclass _FlatPen(BasePen):\n    \"\"\"Flatten an outline (components included) into line segments.\"\"\"\n\n    def __init__(self, gs):\n        super().__init__(gs)\n        self.segs = []\n        self._p = self._s = None\n\n    def _moveTo(self, p):\n        self._p = self._s = p\n\n    def _lineTo(self, p):\n        self.segs.append((self._p[0], self._p[1], p[0], p[1]))\n        self._p = p\n\n    def _curveToOne(self, p1, p2, p3):\n        p0, prev, n = self._p, self._p, 10\n        for i in range(1, n + 1):\n            t = i / n\n            m = 1 - t\n            x = m ** 3 * p0[0] + 3 * m * m * t * p1[0] + 3 * m * t * t * p2[0] + t ** 3 * p3[0]\n            y = m ** 3 * p0[1] + 3 * m * m * t * p1[1] + 3 * m * t * t * p2[1] + t ** 3 * p3[1]\n            self.segs.append((prev[0], prev[1], x, y))\n            prev = (x, y)\n        self._p = p3\n\n    def _qCurveToOne(self, p1, p2):\n        p0, prev, n = self._p, self._p, 8\n        for i in range(1, n + 1):\n            t = i / n\n            m = 1 - t\n            x = m * m * p0[0] + 2 * m * t * p1[0] + t * t * p2[0]\n            y = m * m * p0[1] + 2 * m * t * p1[1] + t * t * p2[1]\n            self.segs.append((prev[0], prev[1], x, y))\n            prev = (x, y)\n        self._p = p2\n\n    def _closePath(self):\n        if self._p is not None and self._s is not None and self._p != self._s:\n            self.segs.append((self._p[0], self._p[1], self._s[0], self._s[1]))\n        self._p = self._s\n\n    _endPath = _closePath\n\n\ndef find_inner_point(gs, name, bounds, target, radius, upem):\n    \"\"\"Search the free space inside the letter's bounding box for the best centre\n    of a dot of the given radius.\n    Score = clearance from the outline and the box walls (capped, so the point does\n    not drift to the biggest hole) minus a pull towards `target`, the point the\n    source design suggested. Returns (x, y) or None when nothing fits.\"\"\"\n    if np is None:\n        return None\n    pen = _FlatPen(gs)\n    try:\n        gs[name].draw(pen)\n    except Exception:\n        return None\n    if not pen.segs:\n        return None\n    seg = np.array(pen.segs, dtype=float)\n    x0, y0, x1, y1 = seg.T\n    bx0, by0, bx1, by1 = bounds\n    step = max(upem / 90.0, 6.0)\n    xs = np.arange(bx0 + step / 2, bx1, step)\n    ys = np.arange(by0 + step / 2, by1, step)\n    if len(xs) == 0 or len(ys) == 0:\n        return None\n    gx, gy = np.meshgrid(xs, ys)\n    P = np.stack([gx.ravel(), gy.ravel()], axis=1)\n    dx, dy = x1 - x0, y1 - y0\n    L2 = dx * dx + dy * dy\n    L2[L2 == 0] = 1.0\n    clear = np.empty(len(P))\n    inside = np.empty(len(P), dtype=bool)\n    for a in range(0, len(P), 500):\n        px = P[a:a + 500, 0:1]\n        py = P[a:a + 500, 1:2]\n        up = (y0 <= py) & (y1 > py)\n        down = (y0 > py) & (y1 <= py)\n        cross = dx * (py - y0) - (px - x0) * dy\n        wn = (up & (cross > 0)).sum(1) - (down & (cross < 0)).sum(1)\n        inside[a:a + 500] = wn != 0\n        t = np.clip(((px - x0) * dx + (py - y0) * dy) / L2, 0, 1)\n        d = np.sqrt((px - (x0 + t * dx)) ** 2 + (py - (y0 + t * dy)) ** 2).min(1)\n        clear[a:a + 500] = d\n    walls = np.minimum.reduce([P[:, 0] - bx0, bx1 - P[:, 0], P[:, 1] - by0, by1 - P[:, 1]])\n    clear = np.minimum(clear, walls)\n    clear[inside] = -1.0\n    need = radius * 0.85\n    if clear.max() < need:\n        # No free space inside (vav, final nun, yod, ...): hang the dot beside the\n        # letter, on the left, at the height the source design suggested.\n        ty = min(max(target[1], by0 + radius), by1 - radius)\n        return bx0 - radius * 1.9, ty\n    dist = np.hypot(P[:, 0] - target[0], P[:, 1] - target[1])\n    score = np.minimum(clear, radius * 1.8) - 0.2 * dist\n    score[clear < need] = -1e9\n    i = int(score.argmax())\n    return float(P[i, 0]), float(P[i, 1])\n\n\ndef _is_dag(n, dagesh):\n    return bool(dagesh) and (n == dagesh or n.startswith(dagesh + \".\"))\n\n\ndef _add_dagesh_lookup(src, dgs, upem, mscale, dagesh, covered, bases, rows, overrides, opts):\n    \"\"\"Letters for which the source font has no dagesh anchor (it may place the dagesh\n    through a variant letter shape that does not exist in the destination) get a new\n    mark-to-base lookup of their own, with the dot placed in the free space of the\n    destination letter. Returns the number of letters served.\"\"\"\n    if np is None or not dagesh:\n        return 0\n    gpos = src[\"GPOS\"].table\n    sgs = src.getGlyphSet()\n    names = [g for g in src.getGlyphOrder() if _is_dag(g, dagesh) and g in sgs]\n    missing = [b for b in bases if b not in covered and b in dgs]\n    if not names or not missing:\n        return 0\n    mark_anchor, radius = {}, None\n    for n in names:\n        mb = _bounds(sgs, n)\n        if not mb:\n            continue\n        mark_anchor[n] = ((mb[0] + mb[2]) / 2 * mscale, (mb[1] + mb[3]) / 2 * mscale)\n        if n == dagesh:\n            radius = max(mb[2] - mb[0], mb[3] - mb[1]) / 2 * mscale\n    if dagesh not in mark_anchor or not radius:\n        return 0\n    names = [n for n in names if n in mark_anchor]\n    base_anchor = {}\n    for b in missing:\n        db = _bounds(dgs, b)\n        if not db:\n            continue\n        target = ((db[0] + db[2]) / 2, db[1] + 0.45 * (db[3] - db[1]))\n        p = find_inner_point(dgs, b, db, target, radius, upem) or target\n        base_anchor[b] = p\n    if not base_anchor:\n        return 0\n\n    li = len(gpos.LookupList.Lookup)\n    key = f\"{li}.0.0\"\n    st = ot.MarkBasePos()\n    st.Format = 1\n    st.LookupType = 4\n    st.MarkCoverage = ot.Coverage()\n    st.MarkCoverage.glyphs = list(names)\n    st.BaseCoverage = ot.Coverage()\n    st.BaseCoverage.glyphs = list(base_anchor)\n    st.ClassCount = 1\n    st.MarkArray = ot.MarkArray()\n    st.MarkArray.MarkRecord = []\n    for n in names:\n        mr = ot.MarkRecord()\n        mr.Class = 0\n        mr.MarkAnchor = _mk_anchor(*mark_anchor[n])\n        st.MarkArray.MarkRecord.append(mr)\n    st.MarkArray.MarkCount = len(names)\n    st.BaseArray = ot.BaseArray()\n    st.BaseArray.BaseRecord = []\n    members = [[n, round(mark_anchor[n][0]), round(mark_anchor[n][1])] for n in names]\n    for b, (x, y) in base_anchor.items():\n        x += opts.get(\"dx\", 0)\n        y += opts.get(\"dy\", 0)\n        ov = overrides.get(b, {}).get(key)\n        if ov:\n            x, y = ov\n        br = ot.BaseRecord()\n        br.BaseAnchor = [_mk_anchor(x, y)]\n        st.BaseArray.BaseRecord.append(br)\n        rows.append({\"base\": b, \"key\": key, \"x\": round(x), \"y\": round(y), \"mark\": dagesh,\n                     \"marks\": members, \"mx\": round(mark_anchor[dagesh][0]),\n                     \"my\": round(mark_anchor[dagesh][1]), \"edited\": bool(ov), \"zone\": \"mid\"})\n    st.BaseArray.BaseCount = len(base_anchor)\n    lk = ot.Lookup()\n    lk.LookupType = 4\n    lk.LookupFlag = 0\n    lk.SubTable = [st]\n    lk.SubTableCount = 1\n    gpos.LookupList.Lookup.append(lk)\n    gpos.LookupList.LookupCount = len(gpos.LookupList.Lookup)\n\n    # wire into every feature that already runs a mark-to-base lookup\n    def is_mark_base(i):\n        return any(getattr(getattr(s, \"ExtSubTable\", s), \"BaseArray\", None) is not None\n                   for s in gpos.LookupList.Lookup[i].SubTable)\n    for fr in gpos.FeatureList.FeatureRecord:\n        idx = fr.Feature.LookupListIndex\n        if li not in idx and any(is_mark_base(i) for i in idx if i < li):\n            idx.append(li)\n            fr.Feature.LookupCount = len(idx)\n    return len(base_anchor)\n\n\ndef _is_dagesh_class(names, dagesh):\n    if not dagesh or not names:\n        return False\n    return all(n == dagesh or n.startswith(dagesh + \".\") for n in names)\n\n\ndef _add_shin_dots_lookup(src, dst, rows, overrides, opts):\n    \"\"\"Expose editable shin-dot mark-to-base anchors on the actual shin letter.\n\n    Fonts such as SBL Hebrew position U+05C1/U+05C2 using auxiliary base\n    glyphs (space.base, dotted circle), not a direct shin anchor. This creates\n    an independent mark feature for the selected dots on the destination shin.\n    \"\"\"\n    info = opts.get(\"shinDots\") or {}\n    if not info or \"GPOS\" not in src:\n        return 0\n    dest_shin = dst.getBestCmap().get(0x05E9)\n    if not dest_shin:\n        return 0\n    dgs, sgs = dst.getGlyphSet(), src.getGlyphSet()\n    bounds = _bounds(dgs, dest_shin)\n    if not bounds:\n        return 0\n    found = []\n    for cp in (0x05C1, 0x05C2):\n        name = info.get(cp)\n        if not name or name not in sgs:\n            continue\n        # If this point already has an editable shin anchor, do not add a\n        # competing lookup. Preserve the font's original positional behavior.\n        if any(r[\"base\"] == dest_shin and any(m[0] == name for m in r.get(\"marks\", []))\n               for r in rows):\n            continue\n        anchor = None\n        for lk in src[\"GPOS\"].table.LookupList.Lookup:\n            for sub in lk.SubTable:\n                st = _real(sub)\n                cov = getattr(st, \"MarkCoverage\", None)\n                if cov and name in cov.glyphs:\n                    rec = st.MarkArray.MarkRecord[cov.glyphs.index(name)]\n                    anchor = rec.MarkAnchor\n                    break\n            if anchor is not None:\n                break\n        if anchor is None:\n            anchor = _mk_anchor(0, 0)\n        mb = _bounds(sgs, name)\n        if not mb:\n            continue\n        found.append((cp, name, anchor, mb))\n    if not found:\n        return 0\n    lx, ly, rx, ry = bounds\n    scale = float(opts.get(\"markScale\", 1.0))\n    em = dst[\"head\"].unitsPerEm\n    # Distinct lookup and class for each point: independent editing coordinates.\n    gpos = src[\"GPOS\"].table\n    first = len(gpos.LookupList.Lookup)\n    for index, (cp, name, anchor, mb) in enumerate(found):\n        centre_x = (mb[0] + mb[2]) / 2 * scale\n        centre_y = (mb[1] + mb[3]) / 2 * scale\n        # Right dot (U+05C1) above the right arm, left dot above the left arm.\n        target_x = lx + (rx-lx) * (0.82 if cp == 0x05C1 else 0.18)\n        target_y = ry + max(0.025 * em, 0.02 * (ry - ly)) + (mb[3]-mb[1])*scale/2\n        gx, gy = group_offset(opts, dest_shin, \"above\")\n        x = round(target_x - centre_x + anchor.XCoordinate + opts.get(\"dx\",0) + gx)\n        y = round(target_y - centre_y + anchor.YCoordinate + zone_offset(opts, \"above\") + gy)\n        key = f\"{first+index}.0.0\"\n        ov = overrides.get(dest_shin, {}).get(key)\n        if ov is not None:\n            x, y = ov\n        st = ot.MarkBasePos(); st.Format = 1; st.LookupType = 4\n        st.ClassCount = 1\n        st.MarkCoverage = ot.Coverage(); st.MarkCoverage.glyphs = [name]\n        st.BaseCoverage = ot.Coverage(); st.BaseCoverage.glyphs = [dest_shin]\n        st.MarkArray = ot.MarkArray(); st.MarkArray.MarkCount = 1\n        mr = ot.MarkRecord(); mr.Class = 0; mr.MarkAnchor = _mk_anchor(anchor.XCoordinate, anchor.YCoordinate)\n        st.MarkArray.MarkRecord = [mr]\n        st.BaseArray = ot.BaseArray(); st.BaseArray.BaseCount = 1\n        br = ot.BaseRecord(); br.BaseAnchor = [_mk_anchor(x,y)]\n        st.BaseArray.BaseRecord = [br]\n        lk = ot.Lookup(); lk.LookupType = 4; lk.LookupFlag = 0\n        lk.SubTable = [st]; lk.SubTableCount = 1\n        gpos.LookupList.Lookup.append(lk)\n        rows.append({\"base\":dest_shin,\"key\":key,\"x\":round(x),\"y\":round(y),\n                     \"mark\":name,\"marks\":[[name,anchor.XCoordinate,anchor.YCoordinate]],\n                     \"mx\":anchor.XCoordinate,\"my\":anchor.YCoordinate,\"edited\":ov is not None,\n                     \"zone\":\"above\"})\n        # Activate via the existing mark feature(s) for Hebrew, not unrelated features.\n        for fr in gpos.FeatureList.FeatureRecord:\n            if fr.FeatureTag in (\"mark\", \"mkmk\") and first+index not in fr.Feature.LookupListIndex:\n                fr.Feature.LookupListIndex.append(first+index)\n                fr.Feature.LookupCount = len(fr.Feature.LookupListIndex)\n    gpos.LookupList.LookupCount = len(gpos.LookupList.Lookup)\n    return len(found)\n\n\ndef transform_anchors(src, dst, overrides=None, opts=None):\n    \"\"\"Mutates src['GPOS'] mark-to-base anchors in place.\n    Returns (editor_rows, report_lines).\n\n    Each row is one (lookup.subtable.class) anchor of one destination letter. A row\n    carries every mark that uses that anchor class (\"marks\"); the first one is the\n    representative drawn in the editor.\"\"\"\n    opts = opts or {}\n    overrides = overrides or {}\n    sgs, dgs = src.getGlyphSet(), dst.getGlyphSet()\n    upem = dst[\"head\"].unitsPerEm\n    mscale = float(opts.get(\"markScale\", 1.0))\n    dagesh = opts.get(\"dagesh\")\n    rows, report = [], []\n    if \"GPOS\" not in src or not src[\"GPOS\"].table.LookupList:\n        return rows, [\"Source font has no GPOS mark positioning.\"]\n    cache_s, cache_d, cache_dag = {}, {}, {}\n    # uniform letter height of each font (median yMax of the Hebrew letters)\n    # The prepared source has its glyphs renamed to the destination's names and may\n    # have no usable cmap, so the destination's letter names serve for both fonts.\n    d_cmap = dst.getBestCmap() or {}\n    letter_names = [d_cmap[c] for c in range(0x05D0, 0x05EB) if c in d_cmap]\n    s_top = ref_top(sgs, letter_names)\n    d_top = ref_top(dgs, letter_names)\n    tol = 0.03 * upem\n    n_dag = 0\n    zone_count = {}\n    covered = set()  # destination letters that got a dagesh anchor from the source\n    for li, lk in enumerate(src[\"GPOS\"].table.LookupList.Lookup):\n        for si, sub in enumerate(lk.SubTable):\n            st = _real(sub)\n            if st.LookupType != 4 if hasattr(st, \"LookupType\") else False:\n                continue\n            if not hasattr(st, \"BaseArray\"):\n                continue\n            marks = st.MarkCoverage.glyphs\n            rep = {}  # class -> (mark glyph, its anchor)\n            members = {}  # class -> [(mark glyph, anchor x, anchor y), ...]\n            for gi, mr in enumerate(st.MarkArray.MarkRecord):\n                rep.setdefault(mr.Class, (marks[gi], mr.MarkAnchor))\n                members.setdefault(mr.Class, []).append(\n                    (marks[gi], mr.MarkAnchor.XCoordinate, mr.MarkAnchor.YCoordinate))\n            # Zone of each anchor class from where its marks actually LAND on the letter\n            # (anchor + the mark glyph's own offset from its anchor), not from the anchor\n            # alone: many fonts draw the mark high or low and anchor it near the baseline.\n            mcache = {}\n            def _land_dy(mname, manchor):\n                if mname not in mcache:\n                    mb = _bounds(sgs, mname)\n                    mcache[mname] = None if not mb else (mb[1] + mb[3]) / 2 * mscale\n                c = mcache[mname]\n                return None if c is None else c - manchor\n            ts = {}\n            for bi, bname in enumerate(st.BaseCoverage.glyphs):\n                if bname not in dgs or bname.startswith(\"src.\"):\n                    continue\n                sb = cache_s.get(bname) or cache_s.setdefault(bname, _bounds(sgs, bname))\n                if not sb:\n                    continue\n                sh = (sb[3] - sb[1]) or 1\n                for cls, a in enumerate(st.BaseArray.BaseRecord[bi].BaseAnchor):\n                    if a is None:\n                        continue\n                    offs = [d for d in (_land_dy(mm[0], mm[2]) for mm in members.get(cls, [])) if d is not None]\n                    land = a.YCoordinate + (sum(offs) / len(offs) if offs else 0)\n                    ts.setdefault(cls, []).append((land - sb[1]) / sh)\n            zones = {c: class_zone(v, opts.get(\"inner\", 0.25)) for c, v in ts.items()}\n            for z in zones.values():\n                zone_count[z] = zone_count.get(z, 0) + 1\n            dag_cls = {c: _is_dagesh_class([m[0] for m in ms], dagesh) for c, ms in members.items()}\n            dag_any = {c: any(_is_dag(m[0], dagesh) for m in ms) for c, ms in members.items()}\n            for bi, bname in enumerate(st.BaseCoverage.glyphs):\n                if bname not in dgs or bname.startswith(\"src.\"):\n                    continue\n                sb = cache_s.get(bname) or cache_s.setdefault(bname, _bounds(sgs, bname))\n                db = cache_d.get(bname) or cache_d.setdefault(bname, _bounds(dgs, bname))\n                if not sb or not db:\n                    continue\n                br = st.BaseArray.BaseRecord[bi]\n                for cls, a in enumerate(br.BaseAnchor):\n                    if a is None:\n                        continue\n                    key = f\"{li}.{si}.{cls}\"\n                    if dag_any.get(cls):\n                        covered.add(bname)\n                    zone = zones.get(cls, \"mid\")\n                    nx, ny = map_point(a.XCoordinate, a.YCoordinate, sb, db,\n                                       opts.get(\"inner\", 0.25), s_top, d_top, tol, zone)\n                    m = rep.get(cls)\n                    if dag_cls.get(cls) and m and np is not None:\n                        ck = (bname, m[0])\n                        if ck not in cache_dag:\n                            mb = _bounds(sgs, m[0])\n                            if mb:\n                                r = max(mb[2] - mb[0], mb[3] - mb[1]) / 2 * mscale\n                                # anchor offset inside the mark: where its centre sits\n                                cx = ((mb[0] + mb[2]) / 2) * mscale - m[1].XCoordinate\n                                cy = ((mb[1] + mb[3]) / 2) * mscale - m[1].YCoordinate\n                                # target = the proportional mapping, expressed as dot centre\n                                p = find_inner_point(dgs, bname, db, (nx + cx, ny + cy), r, upem)\n                                cache_dag[ck] = (p[0] - cx, p[1] - cy) if p else None\n                            else:\n                                cache_dag[ck] = None\n                        if cache_dag[ck]:\n                            nx, ny = cache_dag[ck]\n                            n_dag += 1\n                    if dag_cls.get(cls):\n                        zone = \"mid\"\n                    gx, gy = group_offset(opts, bname, zone)\n                    nx += opts.get(\"dx\", 0) + gx\n                    ny += zone_offset(opts, zone) + gy\n                    ov = overrides.get(bname, {}).get(key)\n                    if ov:\n                        nx, ny = ov\n                    br.BaseAnchor[cls] = _mk_anchor(nx, ny)\n                    rows.append({\"base\": bname, \"key\": key, \"x\": round(nx), \"y\": round(ny),\n                                 \"mark\": m[0] if m else None,\n                                 \"marks\": list(members.get(cls, [])),\n                                 \"mx\": m[1].XCoordinate if m else 0,\n                                 \"my\": m[1].YCoordinate if m else 0,\n                                 \"edited\": bool(ov), \"zone\": zone})\n    # Mark-to-mark positioning (GPOS lookup type 6) is also editable.\n    # Cantillation marks frequently attach to a vowel or another mark rather\n    # than directly to the letter, so omitting these lookups hid their anchors.\n    n_mkmk = 0\n    for li, lk in enumerate(src[\"GPOS\"].table.LookupList.Lookup):\n        for si, sub in enumerate(lk.SubTable):\n            st = _real(sub)\n            if not hasattr(st, \"Mark1Array\") or not hasattr(st, \"Mark2Array\"):\n                continue\n            if not getattr(st, \"Mark1Coverage\", None) or not getattr(st, \"Mark2Coverage\", None):\n                continue\n            members = {}\n            for gi, mr in enumerate(st.Mark1Array.MarkRecord):\n                if mr.MarkAnchor is not None:\n                    members.setdefault(mr.Class, []).append((\n                        st.Mark1Coverage.glyphs[gi],\n                        mr.MarkAnchor.XCoordinate, mr.MarkAnchor.YCoordinate))\n            for bi, base in enumerate(st.Mark2Coverage.glyphs):\n                if base not in sgs or not base.startswith(\"nk.\"):\n                    continue\n                record = st.Mark2Array.Mark2Record[bi]\n                for cls, anchor in enumerate(record.Mark2Anchor):\n                    if anchor is None or not members.get(cls):\n                        continue\n                    key = f\"m.{li}.{si}.{cls}\"\n                    default_x, default_y = anchor.XCoordinate, anchor.YCoordinate\n                    ov = overrides.get(base, {}).get(key)\n                    if ov is not None:\n                        anchor.XCoordinate, anchor.YCoordinate = int(round(ov[0])), int(round(ov[1]))\n                    rep = members[cls][0]\n                    rows.append({\"base\":base, \"key\":key,\n                                 \"x\":round(anchor.XCoordinate), \"y\":round(anchor.YCoordinate),\n                                 \"mark\":rep[0], \"marks\":list(members[cls]),\n                                 \"mx\":rep[1], \"my\":rep[2], \"edited\":ov is not None})\n                    n_mkmk += 1\n    if n_mkmk:\n        report.append(f\"Mark-to-mark: {n_mkmk} editable anchors, including cantillation attachments.\")\n    n_new = _add_dagesh_lookup(src, dgs, upem, mscale, dagesh, covered, opts.get(\"bases\") or [],\n                               rows, overrides, opts)\n    if n_new:\n        report.append(f\"Dagesh: the source font has no dagesh anchor for {n_new} letters, \"\n                      f\"so one was computed for each of them.\")\n    n_shin = _add_shin_dots_lookup(src, dst, rows, overrides, opts)\n    if n_shin:\n        report.append(f\"Shin dots: {n_shin} independent, editable anchors added on shin.\")\n    if zone_count:\n        report.append(\"Anchor classes by zone: above %d, below %d, inside %d.\"\n                      % (zone_count.get(\"above\", 0), zone_count.get(\"below\", 0), zone_count.get(\"mid\", 0)))\n    if not rows:\n        report.append(\"No mark-to-base anchors were found in the source font.\")\n    if dagesh and n_dag:\n        report.append(f\"Dagesh: {n_dag} anchors placed by the free space inside each letter.\")\n    return rows, report\n", "nk_glyphs.py": "\"\"\"Part 3a: copy the mark glyph outlines into the destination font and point the\ndestination's cmap at them. Supports TrueType (glyf) and CFF (OTF) destinations.\"\"\"\nfrom fontTools.pens.transformPen import TransformPen\nfrom fontTools.pens.boundsPen import BoundsPen\nfrom fontTools.pens.recordingPen import DecomposingRecordingPen\nfrom fontTools.ttLib.tables import otTables as ot\n\n\ndef scale_mark_anchors(src, s):\n    \"\"\"Scale the anchors that live on mark glyphs (they were scaled with the glyph).\"\"\"\n    if s == 1 or \"GPOS\" not in src or not src[\"GPOS\"].table.LookupList:\n        return\n    def sc(a):\n        if a is not None:\n            a.XCoordinate = int(round(a.XCoordinate * s))\n            a.YCoordinate = int(round(a.YCoordinate * s))\n    for lk in src[\"GPOS\"].table.LookupList.Lookup:\n        for sub in lk.SubTable:\n            st = getattr(sub, \"ExtSubTable\", sub)\n            for arr in (\"MarkArray\", \"Mark1Array\"):\n                if hasattr(st, arr):\n                    for mr in getattr(st, arr).MarkRecord:\n                        sc(mr.MarkAnchor if hasattr(mr, \"MarkAnchor\") else getattr(mr, \"Mark1Anchor\", None))\n            if hasattr(st, \"Mark2Array\"):\n                for r in st.Mark2Array.Mark2Record:\n                    for a in r.Mark2Anchor:\n                        sc(a)\n\n\ndef _glyph_pen_for(dst):\n    if \"glyf\" in dst:\n        from fontTools.pens.ttGlyphPen import TTGlyphPen\n        return lambda gs: TTGlyphPen(gs)\n    raise NotImplementedError(\"CFF\")\n\n\ndef _replay_quadratic_with_explicit_starts(recording, pen):\n    \"\"\"Replay quadratic paths while making implicit TrueType on-curve starts explicit.\n\n    A qCurveTo(..., None) represents an all-off-curve closed contour.  Normalize\n    it to a contour with a real starting point before Qu2CuPen receives it.\n    Importantly, do not emit a second closePath for that contour.\n    \"\"\"\n    normalized = []\n    for operation, points in recording.value:\n        points = tuple(points or ())\n        if operation == \"qCurveTo\" and points and points[-1] is None:\n            off = points[:-1]\n            if not off:\n                continue\n            start = ((off[0][0] + off[-1][0]) / 2.0,\n                     (off[0][1] + off[-1][1]) / 2.0)\n            # Remove a preceding moveTo if one was synthesized by a glyph pen.\n            if normalized and normalized[-1][0] == \"moveTo\":\n                normalized.pop()\n            normalized.append((\"moveTo\", (start,)))\n            normalized.append((\"qCurveTo\", (*off, start)))\n        else:\n            normalized.append((operation, points))\n    for operation, points in normalized:\n        getattr(pen, operation)(*points)\n\n\ndef copy_marks(src, dst, mark_names, scale=1.0):\n    \"\"\"Draw each mark glyph of `src` into `dst` (scaled by `scale`). Advance width 0.\"\"\"\n    sgs = src.getGlyphSet()\n    order = dst.getGlyphOrder()\n    added = []\n    is_glyf = \"glyf\" in dst\n    if not is_glyf and \"CFF \" not in dst:\n        raise ValueError(\"Destination font has neither glyf nor CFF outlines\")\n    if is_glyf:\n        from fontTools.pens.ttGlyphPen import TTGlyphPen\n        from fontTools.pens.cu2quPen import Cu2QuPen\n    else:\n        from fontTools.pens.t2CharStringPen import T2CharStringPen\n        from fontTools.pens.qu2cuPen import Qu2CuPen\n    src_is_glyf = \"glyf\" in src\n    for n in mark_names:\n        if n not in sgs:\n            continue\n        rec = DecomposingRecordingPen(sgs)\n        sgs[n].draw(rec)\n        bp = BoundsPen(sgs)\n        rec.replay(bp)\n        if is_glyf:\n            pen = TTGlyphPen(None)\n            tp = TransformPen(Cu2QuPen(pen, 1.0, reverse_direction=False) if not src_is_glyf else pen,\n                              (scale, 0, 0, scale, 0, 0))\n            rec.replay(tp)\n            g = pen.glyph()\n            if n not in order:\n                dst[\"glyf\"].glyphs[n] = g\n            else:\n                dst[\"glyf\"].glyphs[n] = g\n            g.recalcBounds(dst[\"glyf\"])\n            lsb = getattr(g, \"xMin\", 0)\n        else:\n            width = 0\n            pen = T2CharStringPen(width, None)\n            inner = pen if not src_is_glyf else Qu2CuPen(pen, 1.0, all_cubic=True)\n            target = TransformPen(inner, (scale, 0, 0, scale, 0, 0))\n            if src_is_glyf:\n                _replay_quadratic_with_explicit_starts(rec, target)\n            else:\n                rec.replay(target)\n            cs = pen.getCharString()\n            top = dst[\"CFF \"].cff.topDictIndex[0]\n            char_strings = top.CharStrings\n            # CFF fonts loaded from binary use an INDEX. Its dictionary values\n            # are integer indices, NOT CharString objects. Keep both in sync.\n            if char_strings.charStringsAreIndexed:\n                if n in char_strings.charStrings:\n                    char_strings[n] = cs\n                else:\n                    char_strings.charStrings[n] = len(char_strings.charStringsIndex)\n                    char_strings.charStringsIndex.append(cs)\n            else:\n                char_strings[n] = cs\n            cs.private = top.Private if hasattr(top, \"Private\") else None\n            cs.globalSubrs = dst[\"CFF \"].cff.GlobalSubrs\n            lsb = int(bp.bounds[0] * scale) if bp.bounds else 0\n        if n not in order:\n            order.append(n)\n        dst[\"hmtx\"].metrics[n] = (0, lsb)\n        added.append(n)\n    dst.setGlyphOrder(order)\n    if \"CFF \" in dst:\n        top = dst[\"CFF \"].cff.topDictIndex[0]\n        top.charset = list(order)\n        # Never clear charStringsIndex: CFF compilation and bounding-box\n        # recalculation iterate it when charStringsAreIndexed is enabled.\n    return added\n\n\ndef point_cmap(dst, mark_cps):\n    \"\"\"Make the destination's Unicode cmap resolve to the copied marks.\"\"\"\n    for t in dst[\"cmap\"].tables:\n        if t.isUnicode():\n            for cp, name in mark_cps.items():\n                if cp <= 0xFFFF or t.format in (12, 13):\n                    t.cmap[cp] = name\n", "nk_layout.py": "\"\"\"Part 3b: merge the (renamed, pruned, scaled) source GSUB/GPOS/GDEF into the\ndestination font. Glyph names already agree, so lookups are appended as-is with\ntheir indices shifted.\"\"\"\nfrom fontTools.ttLib import newTable\nfrom fontTools.ttLib.tables import otTables as ot\n\nTARGET_SCRIPTS = (\"hebr\", \"DFLT\")\n\n\ndef _shift_lookup_refs(obj, off, seen=None):\n    \"\"\"Add `off` to every nested LookupListIndex (contextual lookups).\"\"\"\n    seen = seen if seen is not None else set()\n    if id(obj) in seen:\n        return\n    seen.add(id(obj))\n    if isinstance(obj, list):\n        for o in obj:\n            _shift_lookup_refs(o, off, seen)\n    elif hasattr(obj, \"__dict__\") and not isinstance(obj, (str, int, float)):\n        if hasattr(obj, \"LookupListIndex\") and isinstance(obj.LookupListIndex, int):\n            obj.LookupListIndex += off\n        for v in list(vars(obj).values()):\n            if isinstance(v, (list, ot.BaseTable)) or hasattr(v, \"__dict__\"):\n                _shift_lookup_refs(v, off, seen)\n\n\ndef _ensure_table(dst, tag):\n    if tag in dst and dst[tag].table.LookupList is not None:\n        return dst[tag].table\n    t = newTable(tag)\n    t.table = ot.GSUB() if tag == \"GSUB\" else ot.GPOS()\n    tb = t.table\n    tb.Version = 0x00010000\n    tb.ScriptList = ot.ScriptList(); tb.ScriptList.ScriptRecord = []\n    tb.FeatureList = ot.FeatureList(); tb.FeatureList.FeatureRecord = []\n    tb.LookupList = ot.LookupList(); tb.LookupList.Lookup = []\n    dst[tag] = t\n    return tb\n\n\ndef _new_langsys(feature_indices):\n    ls = ot.LangSys()\n    ls.LookupOrder = None\n    ls.ReqFeatureIndex = 0xFFFF\n    ls.FeatureIndex = list(feature_indices)\n    return ls\n\n\ndef _ensure_script(tb, tag):\n    for r in tb.ScriptList.ScriptRecord:\n        if r.ScriptTag == tag:\n            return r.Script\n    rec = ot.ScriptRecord(); rec.ScriptTag = tag\n    rec.Script = ot.Script(); rec.Script.DefaultLangSys = _new_langsys([]); rec.Script.LangSysRecord = []\n    tb.ScriptList.ScriptRecord.append(rec)\n    tb.ScriptList.ScriptRecord.sort(key=lambda r: r.ScriptTag)\n    return rec.Script\n\n\ndef isolate_destination_mark_features(dst, tag):\n    \"\"\"For hebr, prevent the destination's old mark/mkmk positioning from\n    executing in addition to the transferred system. Keep other scripts' feature\n    records intact (including shared features) by using a script-local copy.\n    This is called before the source lookups/features are appended.\n    \"\"\"\n    if tag != \"GPOS\" or tag not in dst:\n        return 0\n    import copy\n    tb = dst[tag].table\n    if tb.FeatureList is None or tb.ScriptList is None:\n        return 0\n    tags = {\"mark\", \"mkmk\"}\n    affected = 0\n    # Collect the Hebrew language systems, and create a private copy of each\n    # feature that must no longer contain the destination lookups.\n    sr = next((x for x in tb.ScriptList.ScriptRecord if x.ScriptTag == \"hebr\"), None)\n    if sr is None:\n        return 0\n    sc = sr.Script\n    languages = ([sc.DefaultLangSys] if sc.DefaultLangSys else []) + [x.LangSys for x in sc.LangSysRecord]\n    for ls in languages:\n        new_indices = []\n        for idx in ls.FeatureIndex:\n            feature = tb.FeatureList.FeatureRecord[idx]\n            if feature.FeatureTag not in tags:\n                new_indices.append(idx)\n                continue\n            # Remove the legacy feature from Hebrew; merge_layout will add the\n            # new source feature with the same tag to this language system.\n            affected += 1\n        ls.FeatureIndex = new_indices\n        ls.FeatureCount = len(new_indices)\n        if ls.ReqFeatureIndex != 0xFFFF:\n            req = tb.FeatureList.FeatureRecord[ls.ReqFeatureIndex]\n            if req.FeatureTag in tags:\n                ls.ReqFeatureIndex = 0xFFFF\n    return affected\n\n\n\ndef protect_kept_marks_in_source_gsub(src, transferred_marks):\n    \"\"\"Prevent transferred GSUB from changing destination letters/kept marks.\n\n    Only unconditional substitutions entirely within copied mark glyphs are safe.\n    Contextual substitutions often act on the underlying Hebrew base letter\n    (including dagesh presentation forms), even when a mark is kept.\n    Those substitutions belong to the destination's original GSUB.\n    Preserve source mark-to-mark ligatures/substitutions where they are local.\n    \"\"\"\n    if \"GSUB\" not in src or not src[\"GSUB\"].table.LookupList:\n        return 0\n    tb = src[\"GSUB\"].table\n    permitted = set(transferred_marks)\n    allowed = set()\n    for idx, lk in enumerate(tb.LookupList.Lookup):\n        is_safe = bool(lk.SubTable)\n        for raw in lk.SubTable:\n            st = getattr(raw, \"ExtSubTable\", raw)\n            if hasattr(st, \"mapping\"):\n                for key, value in st.mapping.items():\n                    outputs = value if isinstance(value, (list, tuple)) else [value]\n                    if key not in permitted or any(v not in permitted for v in outputs):\n                        is_safe = False\n            elif hasattr(st, \"ligatures\"):\n                for key, ligs in st.ligatures.items():\n                    for lig in ligs:\n                        if (key not in permitted or\n                                any(c not in permitted for c in lig.Component) or\n                                lig.LigGlyph not in permitted):\n                            is_safe = False\n            else:\n                # Contextual / reverse chaining / alternate rules may operate on\n                # a letter or an unselected mark. Do not let them run in selective mode.\n                is_safe = False\n        if is_safe:\n            allowed.add(idx)\n    removed = 0\n    for feature in tb.FeatureList.FeatureRecord:\n        before = list(feature.Feature.LookupListIndex)\n        feature.Feature.LookupListIndex = [i for i in before if i in allowed]\n        feature.Feature.LookupCount = len(feature.Feature.LookupListIndex)\n        removed += len(before) - len(feature.Feature.LookupListIndex)\n    return removed\n\ndef merge_layout(dst, src, tag, skip_features=()):\n    \"\"\"Append src's `tag` lookups to dst and wire them into the Hebrew/default\n    scripts. Returns the lookup index offset used (None if src had nothing).\"\"\"\n    if tag not in src or src[tag].table.LookupList is None or not src[tag].table.LookupList.Lookup:\n        return None\n    s, d = src[tag].table, _ensure_table(dst, tag)\n    off = len(d.LookupList.Lookup)\n    for lk in s.LookupList.Lookup:\n        _shift_lookup_refs(lk, off)\n        d.LookupList.Lookup.append(lk)\n    d.LookupList.LookupCount = len(d.LookupList.Lookup)\n\n    # features: one new record per source feature record\n    new_idx = {}\n    for fi, fr in enumerate(s.FeatureList.FeatureRecord):\n        if fr.FeatureTag in skip_features:\n            continue\n        fr.Feature.LookupListIndex = [i + off for i in fr.Feature.LookupListIndex]\n        fr.Feature.LookupCount = len(fr.Feature.LookupListIndex)\n        new_idx[fi] = len(d.FeatureList.FeatureRecord)\n        d.FeatureList.FeatureRecord.append(fr)\n\n    # wire: add to every langsys of hebr/DFLT, appending to an existing same-tag\n    # feature when there is one (HarfBuzz only honours the first feature per tag)\n    scripts = [_ensure_script(d, \"hebr\")]\n    # If the original font has no Hebrew-specific script, source positioning\n    # is still wired to hebr. DFLT keeps its legacy behavior for non-Hebrew text.\n    for sc in scripts:\n        langsyses = ([sc.DefaultLangSys] if sc.DefaultLangSys else []) + [r.LangSys for r in sc.LangSysRecord]\n        for ls in langsyses:\n            by_tag = {}\n            for i in ls.FeatureIndex:\n                by_tag.setdefault(d.FeatureList.FeatureRecord[i].FeatureTag, i)\n            for old_fi, ni in new_idx.items():\n                fr = d.FeatureList.FeatureRecord[ni]\n                if fr.FeatureTag in by_tag and by_tag[fr.FeatureTag] != ni:\n                    ex = d.FeatureList.FeatureRecord[by_tag[fr.FeatureTag]].Feature\n                    for li in fr.Feature.LookupListIndex:\n                        if li not in ex.LookupListIndex:\n                            ex.LookupListIndex.append(li)\n                    ex.LookupListIndex.sort()\n                    ex.LookupCount = len(ex.LookupListIndex)\n                elif ni not in ls.FeatureIndex:\n                    ls.FeatureIndex.append(ni)\n                    by_tag[fr.FeatureTag] = ni\n            ls.FeatureCount = len(ls.FeatureIndex)\n    _sort_features(d)\n    return off\n\n\ndef _sort_features(tb):\n    recs = tb.FeatureList.FeatureRecord\n    order = sorted(range(len(recs)), key=lambda i: (recs[i].FeatureTag, i))\n    remap = {old: new for new, old in enumerate(order)}\n    tb.FeatureList.FeatureRecord = [recs[i] for i in order]\n    tb.FeatureList.FeatureCount = len(recs)\n    for sr in tb.ScriptList.ScriptRecord:\n        sc = sr.Script\n        for ls in ([sc.DefaultLangSys] if sc.DefaultLangSys else []) + [r.LangSys for r in sc.LangSysRecord]:\n            ls.FeatureIndex = sorted({remap[i] for i in ls.FeatureIndex}, key=lambda i: i)\n            ls.FeatureCount = len(ls.FeatureIndex)\n            if ls.ReqFeatureIndex != 0xFFFF:\n                ls.ReqFeatureIndex = remap[ls.ReqFeatureIndex]\n    tb.ScriptList.ScriptCount = len(tb.ScriptList.ScriptRecord)\n    for sr in tb.ScriptList.ScriptRecord:\n        sr.Script.LangSysCount = len(sr.Script.LangSysRecord)\n\n\ndef merge_gdef(dst, src, marks, lookup_off):\n    \"\"\"Class marks as 'mark' in GDEF; carry over mark attachment classes and\n    mark filtering sets used by the merged lookups.\"\"\"\n    if \"GDEF\" not in dst:\n        t = newTable(\"GDEF\"); t.table = ot.GDEF(); t.table.Version = 0x00010000\n        t.table.GlyphClassDef = None; t.table.AttachList = None; t.table.LigCaretList = None\n        t.table.MarkAttachClassDef = None\n        dst[\"GDEF\"] = t\n    g = dst[\"GDEF\"].table\n    if g.GlyphClassDef is None:\n        g.GlyphClassDef = ot.GlyphClassDef(); g.GlyphClassDef.classDefs = {}\n    for m in marks:\n        g.GlyphClassDef.classDefs[m] = 3\n\n    sg = src[\"GDEF\"].table if \"GDEF\" in src else None\n    attach_off = 0\n    if sg is not None and getattr(sg, \"MarkAttachClassDef\", None) and sg.MarkAttachClassDef.classDefs:\n        if g.MarkAttachClassDef is None:\n            g.MarkAttachClassDef = ot.MarkAttachClassDef(); g.MarkAttachClassDef.classDefs = {}\n        attach_off = max(g.MarkAttachClassDef.classDefs.values(), default=0)\n        for gl, c in sg.MarkAttachClassDef.classDefs.items():\n            if gl in marks:\n                g.MarkAttachClassDef.classDefs[gl] = c + attach_off\n    set_off = 0\n    sets_src = getattr(sg, \"MarkGlyphSetsDef\", None) if sg is not None else None\n    if sets_src is not None and getattr(g, \"Version\", 0x10000) < 0x00010002:\n        g.Version = 0x00010002\n    if sets_src is not None:\n        if getattr(g, \"MarkGlyphSetsDef\", None) is None:\n            g.MarkGlyphSetsDef = ot.MarkGlyphSetsDef(); g.MarkGlyphSetsDef.MarkSetTableFormat = 1; g.MarkGlyphSetsDef.Coverage = []\n        set_off = len(g.MarkGlyphSetsDef.Coverage)\n        g.MarkGlyphSetsDef.Coverage += sets_src.Coverage\n        g.MarkGlyphSetsDef.MarkSetCount = len(g.MarkGlyphSetsDef.Coverage)\n    return attach_off, set_off\n\n\ndef fix_lookup_flags(dst, tag, first_new, attach_off, set_off):\n    \"\"\"Re-number mark attachment classes / filtering sets for the appended lookups.\"\"\"\n    lookups = dst[tag].table.LookupList.Lookup[first_new:]\n    for lk in lookups:\n        if attach_off and (lk.LookupFlag & 0xFF00):\n            lk.LookupFlag = (lk.LookupFlag & 0x00FF) | (((lk.LookupFlag >> 8) + attach_off) << 8)\n        if set_off and hasattr(lk, \"MarkFilteringSet\") and lk.MarkFilteringSet is not None:\n            lk.MarkFilteringSet += set_off\n\n\n# ---- glyph-order fixup -------------------------------------------------------\n# Coverage tables must be sorted by the *destination's* glyph ids, and arrays that\n# run parallel to a Coverage (mark/base records, pair sets, ...) must follow.\n_PAIRS = [(\"MarkCoverage\", \"MarkArray\", \"MarkRecord\"),\n          (\"BaseCoverage\", \"BaseArray\", \"BaseRecord\"),\n          (\"LigatureCoverage\", \"LigatureArray\", \"LigatureAttach\"),\n          (\"Mark1Coverage\", \"Mark1Array\", \"MarkRecord\"),\n          (\"Mark2Coverage\", \"Mark2Array\", \"Mark2Record\")]\n_LIST_ATTRS = [\"PairSet\", \"Value\", \"EntryExitRecord\", \"SubRuleSet\", \"ChainSubRuleSet\",\n               \"PosRuleSet\", \"ChainPosRuleSet\"]\n\n\ndef _permute(cov, gid, arrays):\n    gl = cov.glyphs\n    perm = sorted(range(len(gl)), key=lambda i: gid(gl[i]))\n    if perm == list(range(len(gl))):\n        return\n    cov.glyphs = [gl[i] for i in perm]\n    for holder, attr in arrays:\n        lst = getattr(holder, attr)\n        if isinstance(lst, list) and len(lst) == len(gl):\n            setattr(holder, attr, [lst[i] for i in perm])\n\n\ndef _walk(obj, gid, seen):\n    if id(obj) in seen:\n        return\n    seen.add(id(obj))\n    if isinstance(obj, list):\n        for o in obj:\n            _walk(o, gid, seen)\n        return\n    if not hasattr(obj, \"__dict__\") or isinstance(obj, (str, int, float)):\n        return\n    handled = set()\n    for cov_a, arr_a, item_a in _PAIRS:\n        cov, arr = getattr(obj, cov_a, None), getattr(obj, arr_a, None)\n        if cov is not None and arr is not None and hasattr(cov, \"glyphs\"):\n            _permute(cov, gid, [(arr, item_a)])\n            handled.add(id(cov))\n    cov = getattr(obj, \"Coverage\", None)\n    if cov is not None and hasattr(cov, \"glyphs\"):\n        arrays = [(obj, a) for a in _LIST_ATTRS if isinstance(getattr(obj, a, None), list)]\n        _permute(cov, gid, arrays)\n        handled.add(id(cov))\n    for v in list(vars(obj).values()):\n        if hasattr(v, \"glyphs\") and id(v) not in handled and isinstance(v.glyphs, list):\n            v.glyphs = sorted(v.glyphs, key=gid)\n        else:\n            _walk(v, gid, seen)\n\n\ndef sort_by_gid(font, tag, gid):\n    if tag in font and font[tag].table.LookupList:\n        _walk(font[tag].table.LookupList.Lookup, gid, set())\n\n\n\n\n# Compatibility for simple Hebrew fonts that draw combining signs at fixed\n# offsets and provide no OpenType mark positioning at all (e.g. Drugulin CLM).\ndef add_unpositioned_kept_shin_dots(dst, original_had_gpos, retained_cps):\n    \"\"\"Position retained U+05C1/U+05C2 on shin in GPOS-less Hebrew fonts.\n\n    Keep their original outlines, cmap mappings and advance widths. Each retained\n    dot gets its own mark-to-base lookup, so one may be kept while the other is\n    imported. A font with original positioning is never modified by this fix.\n    \"\"\"\n    if original_had_gpos:\n        return 0\n    from fontTools.pens.boundsPen import BoundsPen\n    cmap = dst.getBestCmap()\n    shin = cmap.get(0x05E9)\n    if not shin:\n        return 0\n    gs = dst.getGlyphSet()\n    def bounds(g):\n        if not g or g not in gs:\n            return None\n        pen = BoundsPen(gs)\n        gs[g].draw(pen)\n        return pen.bounds\n    bb = bounds(shin)\n    if not bb:\n        return 0\n    x0, y0, x1, y1 = bb\n    em = dst['head'].unitsPerEm\n    created = 0\n    for cp, x_fraction in ((0x05C1, 0.82), (0x05C2, 0.18)):\n        if cp not in retained_cps:\n            continue\n        mark = cmap.get(cp)\n        mb = bounds(mark)\n        if not mark or not mb:\n            continue\n        mx, my = (mb[0]+mb[2])/2, (mb[1]+mb[3])/2\n        # Anchor the original dot near its respective arm. The dot is placed\n        # above the outline with a small optical gap, independently of its\n        # original offset (some legacy fonts hard-code that offset in the glyph).\n        cx = x0 + (x1-x0)*x_fraction\n        cy = y1 + max(em*0.016, (mb[3]-mb[1])*0.18) + (mb[3]-mb[1])/2\n        st = ot.MarkBasePos(); st.Format=1\n        st.MarkCoverage=ot.Coverage(); st.MarkCoverage.glyphs=[mark]\n        st.BaseCoverage=ot.Coverage(); st.BaseCoverage.glyphs=[shin]\n        st.ClassCount=1\n        st.MarkArray=ot.MarkArray(); st.MarkArray.MarkCount=1\n        mr=ot.MarkRecord(); mr.Class=0\n        mr.MarkAnchor=ot.Anchor();mr.MarkAnchor.Format=1\n        mr.MarkAnchor.XCoordinate=round(mx); mr.MarkAnchor.YCoordinate=round(my)\n        st.MarkArray.MarkRecord=[mr]\n        st.BaseArray=ot.BaseArray(); st.BaseArray.BaseCount=1\n        br=ot.BaseRecord();a=ot.Anchor();a.Format=1\n        a.XCoordinate=round(cx);a.YCoordinate=round(cy)\n        br.BaseAnchor=[a];st.BaseArray.BaseRecord=[br]\n        lk=ot.Lookup();lk.LookupType=4;lk.LookupFlag=0\n        lk.SubTable=[st];lk.SubTableCount=1\n        tb=_ensure_table(dst, 'GPOS')\n        li=len(tb.LookupList.Lookup)\n        tb.LookupList.Lookup.append(lk);tb.LookupList.LookupCount=len(tb.LookupList.Lookup)\n        sc=_ensure_script(tb, 'hebr')\n        langs=([sc.DefaultLangSys] if sc.DefaultLangSys else [])+[r.LangSys for r in sc.LangSysRecord]\n        for lang in langs:\n            mark_idxs=[i for i in lang.FeatureIndex if tb.FeatureList.FeatureRecord[i].FeatureTag=='mark']\n            if mark_idxs:\n                feat=tb.FeatureList.FeatureRecord[mark_idxs[0]].Feature\n            else:\n                fr=ot.FeatureRecord();fr.FeatureTag='mark'\n                feat=ot.Feature();feat.FeatureParams=None;feat.LookupListIndex=[];feat.LookupCount=0\n                fr.Feature=feat\n                idx=len(tb.FeatureList.FeatureRecord)\n                tb.FeatureList.FeatureRecord.append(fr)\n                lang.FeatureIndex.append(idx);lang.FeatureCount=len(lang.FeatureIndex)\n            if li not in feat.LookupListIndex:\n                feat.LookupListIndex.append(li);feat.LookupCount=len(feat.LookupListIndex)\n        tb.FeatureList.FeatureCount=len(tb.FeatureList.FeatureRecord)\n        if 'GDEF' in dst and dst['GDEF'].table.GlyphClassDef is not None:\n            dst['GDEF'].table.GlyphClassDef.classDefs[mark]=3\n        created+=1\n    return created\n\n\ndef add_unpositioned_kept_dagesh(dst, original_had_gpos, retained_cps):\n    \"\"\"Position the original U+05BC outline on the destination's letters.\n\n    Only for fonts lacking original GPOS. Never replace the retained dot glyph,\n    its cmap entry or its outline. The new mark-to-base lookup is included in the\n    hebr `mark` feature alongside transferred vowel lookups.\n    \"\"\"\n    if original_had_gpos or 0x05BC not in retained_cps:\n        return 0\n    from fontTools.pens.boundsPen import BoundsPen\n    from nk_anchors import find_inner_point\n    cmap = dst.getBestCmap()\n    mark_name = cmap.get(0x05BC)\n    if not mark_name:\n        return 0\n    gs = dst.getGlyphSet()\n    def bounds(g):\n        if not g or g not in gs: return None\n        p = BoundsPen(gs); gs[g].draw(p); return p.bounds\n    mb = bounds(mark_name)\n    if not mb: return 0\n    mx = (mb[0] + mb[2]) / 2\n    my = (mb[1] + mb[3]) / 2\n    r = max(mb[2]-mb[0], mb[3]-mb[1])/2\n    bases = []\n    anchors = []\n    for cp in range(0x05D0,0x05EB):\n        base = cmap.get(cp)\n        bb = bounds(base)\n        if not bb or base in bases: continue\n        x0,y0,x1,y1 = bb\n        ideal = ((x0+x1)/2, y0 + (y1-y0)*0.46)\n        pos = find_inner_point(gs,base,bb,ideal,r,dst['head'].unitsPerEm)\n        if pos is None: pos = ideal\n        bases.append(base)\n        anchors.append(pos)\n    if not bases: return 0\n    ordered = sorted(zip(bases, anchors), key=lambda item: dst.getGlyphID(item[0]))\n    bases = [b for b, _ in ordered]\n    anchors = [a for _, a in ordered]\n    tb = _ensure_table(dst,'GPOS')\n    st = ot.MarkBasePos();st.Format=1\n    st.MarkCoverage=ot.Coverage();st.MarkCoverage.glyphs=[mark_name]\n    st.BaseCoverage=ot.Coverage();st.BaseCoverage.glyphs=bases\n    st.ClassCount=1\n    st.MarkArray=ot.MarkArray();st.MarkArray.MarkCount=1\n    mr=ot.MarkRecord();mr.Class=0\n    mr.MarkAnchor=ot.Anchor();mr.MarkAnchor.Format=1\n    mr.MarkAnchor.XCoordinate=round(mx);mr.MarkAnchor.YCoordinate=round(my)\n    st.MarkArray.MarkRecord=[mr]\n    st.BaseArray=ot.BaseArray();st.BaseArray.BaseCount=len(bases)\n    st.BaseArray.BaseRecord=[]\n    for x,y in anchors:\n        rec=ot.BaseRecord();a=ot.Anchor();a.Format=1\n        a.XCoordinate=round(x);a.YCoordinate=round(y)\n        rec.BaseAnchor=[a];st.BaseArray.BaseRecord.append(rec)\n    lk=ot.Lookup();lk.LookupType=4;lk.LookupFlag=0\n    lk.SubTable=[st];lk.SubTableCount=1\n    li=len(tb.LookupList.Lookup)\n    tb.LookupList.Lookup.append(lk);tb.LookupList.LookupCount+=1\n    sc=_ensure_script(tb,'hebr')\n    langs=([sc.DefaultLangSys] if sc.DefaultLangSys else [])+[x.LangSys for x in sc.LangSysRecord]\n    for lang in langs:\n        mark_idxs=[i for i in lang.FeatureIndex\n                   if tb.FeatureList.FeatureRecord[i].FeatureTag=='mark']\n        if mark_idxs:\n            feat=tb.FeatureList.FeatureRecord[mark_idxs[0]].Feature\n        else:\n            fr=ot.FeatureRecord();fr.FeatureTag='mark'\n            feat=ot.Feature();feat.FeatureParams=None;feat.LookupListIndex=[];feat.LookupCount=0\n            fr.Feature=feat\n            i=len(tb.FeatureList.FeatureRecord)\n            tb.FeatureList.FeatureRecord.append(fr)\n            lang.FeatureIndex.append(i);lang.FeatureCount=len(lang.FeatureIndex)\n        if li not in feat.LookupListIndex:\n            feat.LookupListIndex.append(li);feat.LookupCount=len(feat.LookupListIndex)\n    tb.FeatureList.FeatureCount=len(tb.FeatureList.FeatureRecord)\n    # The destination had no GDEF; the kept dagesh must be classified as a mark\n    # to be handled consistently with transferred nk.* glyphs.\n    if 'GDEF' in dst and dst['GDEF'].table.GlyphClassDef is not None:\n        dst['GDEF'].table.GlyphClassDef.classDefs[mark_name]=3\n    return len(bases)\n", "nk_core.py": "\"\"\"Orchestrator: transfer Hebrew nikud / ta'amim from a source font to a destination font.\"\"\"\nimport io\nimport unicodedata\nfrom fontTools.ttLib import TTFont\nimport nk_prep, nk_anchors, nk_glyphs, nk_layout, nk_shevana\n\n\ndef build(src_bytes, dst_bytes, opts=None, overrides=None):\n    opts = opts or {}\n    kinds = opts.get(\"kinds\", [\"nikud\", \"taamim\"])\n    scale = float(opts.get(\"markScale\", 1.0))\n    report = []\n\n    dst = TTFont(io.BytesIO(dst_bytes))\n    dcmap, dnames = dst.getBestCmap(), set(dst.getGlyphOrder())\n    original_had_gpos = \"GPOS\" in dst and bool(dst[\"GPOS\"].table.LookupList and dst[\"GPOS\"].table.LookupList.Lookup)\n    upem = dst[\"head\"].unitsPerEm\n\n    allowed = nk_prep.mark_codepoints(kinds)\n    selected = set(opts.get(\"replaceCps\", allowed)) & allowed\n    kept = allowed - selected\n    if not selected:\n        report.append(\"No marks selected for replacement; destination font preserved.\")\n        out = io.BytesIO()\n        dst.save(out)\n        return out.getvalue(), report, []\n    f, info = nk_prep.open_renamed(src_bytes, dcmap, dnames, kinds, selected)\n    if not info[\"marks\"]:\n        raise ValueError(\"The source font has no Hebrew nikud/ta'amim glyphs in the chosen ranges.\")\n    bases = [dcmap[c] for c in nk_prep.LETTERS if c in dcmap]\n    if not bases:\n        raise ValueError(\"The destination font has no Hebrew letters.\")\n    have = set(f.getGlyphOrder())\n    # Marks that stay as in the destination (e.g. dagesh) make the destination's own\n    # ccmp fuse letter+mark into a presentation-form glyph (uniFB31 = bet+dagesh).\n    # Those glyphs are bases too: they need anchors for the transferred marks.\n    pres = {dcmap[c] for c in range(0xFB1D, 0xFB50) if c in dcmap and\n            any(ord(ch) in kept for ch in unicodedata.normalize(\"NFD\", chr(c)))}\n    keep = [g for g in set(info[\"marks\"]) | set(bases) | pres | {\".notdef\"} if g in have]\n    f = nk_prep.prune_and_scale(f, keep, upem)\n\n    marks = [m for m in info[\"marks\"] if m in set(f.getGlyphOrder())]\n    opts = dict(opts, dagesh=info[\"mark_cps\"].get(0x05BC), bases=bases,\n                shinDots={cp: info[\"mark_cps\"][cp] for cp in (0x05C1, 0x05C2) if cp in info[\"mark_cps\"]})\n    nk_glyphs.scale_mark_anchors(f, scale)\n    rows, rep = nk_anchors.transform_anchors(f, dst, overrides, opts)\n    report += rep\n\n    added = nk_glyphs.copy_marks(f, dst, marks, scale)\n    cps = {cp: n for cp, n in info[\"mark_cps\"].items() if n in added}\n    nk_glyphs.point_cmap(dst, cps)\n    if 0x05C8 in cps:\n        for cmap_table in dst[\"cmap\"].tables:\n            if cmap_table.isUnicode():\n                cmap_table.cmap.pop(0x0328, None)\n        report.append(\"Migrated legacy U+0328 mobile sheva to Unicode U+05C8.\")\n\n    # Retain the destination's GPOS mark/mkmk features when some marks are kept.\n    # The transferred glyphs have separate nk.* names, so old mark lookups\n    # cannot match them; kept marks continue to use their original anchors.\n    disabled = (nk_layout.isolate_destination_mark_features(dst, \"GPOS\")\n                if not kept else 0)\n    if kept:\n        report.append(f\"Preserved original outlines and existing positioning for {len(kept)} selected-to-keep marks.\")\n        missing = sorted(cp for cp in kept if cp not in dcmap)\n        if missing:\n            report.append(\"Warning: destination has no Unicode glyph for kept marks: \" +\n                          \", \".join(f\"U+{cp:04X}\" for cp in missing))\n    if disabled:\n        report.append(f\"Disabled {disabled} legacy Hebrew mark/mkmk feature references before transfer.\")\n\n    if kept:\n        guarded = nk_layout.protect_kept_marks_in_source_gsub(f, marks)\n        if guarded:\n            report.append(f\"Protected retained marks and destination letter substitutions: \"\n                          f\"disabled {guarded} unsafe imported GSUB lookup references.\")\n\n    for tag in (\"GSUB\", \"GPOS\"):\n        nk_layout.sort_by_gid(f, tag, dst.getGlyphID)\n    offs = {}\n    for tag in (\"GSUB\", \"GPOS\"):\n        offs[tag] = nk_layout.merge_layout(dst, f, tag)\n    attach_off, set_off = nk_layout.merge_gdef(dst, f, added, offs)\n    for tag, off in offs.items():\n        if off is not None:\n            nk_layout.fix_lookup_flags(dst, tag, off, attach_off, set_off)\n\n    anchored = nk_layout.add_unpositioned_kept_dagesh(dst, original_had_gpos, kept)\n    if anchored:\n        report.append(f\"Fixed kept U+05BC dagesh in GPOS-less destination: {anchored} per-letter anchors added without changing glyph outline.\")\n\n    shin_anchors = nk_layout.add_unpositioned_kept_shin_dots(dst, original_had_gpos, kept)\n    if shin_anchors:\n        report.append(f\"Fixed kept shin dots in GPOS-less destination: {shin_anchors} independent U+05C1/U+05C2 anchors without changing outlines.\")\n\n    if opts.get(\"shevaNa\", True) and 0x05C8 in cps:\n        nk_shevana.apply(dst, report, bool(opts.get(\"mapOgonek\", True)))\n\n    report.append(f\"Copied {len(added)} mark glyphs, {len(cps)} Unicode mappings, \"\n                  f\"{len(rows)} base anchors re-derived.\")\n    out = io.BytesIO()\n    dst.save(out)\n    return out.getvalue(), report, rows\n", "nk_api.py": "\"\"\"Entry points called from the browser (Pyodide) or from a script.\"\"\"\nimport io\nimport json\nfrom fontTools.ttLib import TTFont\nfrom fontTools.pens.svgPathPen import SVGPathPen\nfrom fontTools.pens.boundsPen import BoundsPen\nimport nk_core\n\n\ndef _rename(font, family):\n    name = font[\"name\"]\n    for rec in list(name.names):\n        if rec.nameID in (1, 16):\n            rec.string = family\n        elif rec.nameID in (4, 18, 21):\n            rec.string = family + \" Regular\"\n        elif rec.nameID == 6:\n            rec.string = family.replace(\" \", \"\") + \"-Regular\"\n        elif rec.nameID == 3:\n            rec.string = family + \";nikud-transfer\"\n    if \"OS/2\" in font:\n        pass\n\n\ndef run(src_bytes, dst_bytes, opts_json=\"{}\", overrides_json=\"{}\"):\n    \"\"\"Returns (font_bytes, json_string) where json has report + editor data.\"\"\"\n    opts = json.loads(opts_json or \"{}\")\n    overrides = json.loads(overrides_json or \"{}\")\n    out, report, rows = nk_core.build(bytes(src_bytes), bytes(dst_bytes), opts, overrides)\n    f = TTFont(io.BytesIO(out))\n    f.flavor = None\n    if opts.get(\"family\"):\n        _rename(f, opts[\"family\"])\n        buf = io.BytesIO()\n        f.save(buf)\n        out = buf.getvalue()\n        f = TTFont(io.BytesIO(out))\n    editor = _editor_data(f, rows)\n    return out, json.dumps({\"report\": report, \"editor\": editor})\n\n\ndef _path(gs, name):\n    p = SVGPathPen(gs)\n    gs[name].draw(p)\n    return p.getCommands()\n\n\ndef _mark_family(name, rev):\n    \"\"\"(codepoint, variant suffix) of a mark glyph. A variant such as\n    'nk.patahhebrew.low' resolves to the codepoint of 'nk.patahhebrew'.\"\"\"\n    if name in rev:\n        return rev[name], \"\"\n    base = name[3:] if name.startswith(\"nk.\") else name\n    root = base.split(\".\")[0]\n    if \"nk.\" + root in rev:\n        return rev[\"nk.\" + root], base[len(root):]\n    return None, \"\"\n\n\ndef _editor_data(font, rows):\n    gs = font.getGlyphSet()\n    cmap = font.getBestCmap()\n    rev = {}\n    for cp, n in cmap.items():\n        rev.setdefault(n, cp)\n    classes = {}\n    for r in rows:\n        if r[\"key\"] not in classes:\n            classes[r[\"key\"]] = [list(m) for m in r.get(\"marks\", [])]\n        r.pop(\"marks\", None)\n    bases = sorted({r[\"base\"] for r in rows}, key=lambda n: rev.get(n, 0xFFFF))\n    names = {r[\"mark\"] for r in rows if r[\"mark\"]}\n    for ms in classes.values():\n        names |= {m[0] for m in ms}\n    glyphs, minfo = {}, {}\n    for n in bases + sorted(names):\n        if n in gs and n not in glyphs:\n            bp = BoundsPen(gs)\n            gs[n].draw(bp)\n            glyphs[n] = {\"d\": _path(gs, n), \"adv\": font[\"hmtx\"].metrics[n][0],\n                         \"cp\": rev.get(n), \"bounds\": bp.bounds}\n    for n in names:\n        cp, sfx = _mark_family(n, rev)\n        minfo[n] = {\"cp\": cp, \"sfx\": sfx}\n    markcps = sorted(cp for cp, n in cmap.items()\n                     if (0x0591 <= cp <= 0x05C8) and n.startswith(\"nk.\"))\n    return {\"upem\": font[\"head\"].unitsPerEm,\n            \"ascent\": font[\"hhea\"].ascent, \"descent\": font[\"hhea\"].descent,\n            \"bases\": bases, \"glyphs\": glyphs, \"rows\": rows,\n            \"classes\": classes, \"minfo\": minfo, \"markcps\": markcps}\n\n\ndef run_files(src_path=\"/src.font\", dst_path=\"/dst.font\", opts_json=\"{}\", overrides_json=\"{}\",\n              out_path=\"/out.ttf\"):\n    \"\"\"Browser entry point: files live in Pyodide's virtual FS; result font is written\n    to out_path and a JSON string (report + editor data) is returned.\"\"\"\n    with open(src_path, \"rb\") as a, open(dst_path, \"rb\") as b:\n        out, j = run(a.read(), b.read(), opts_json, overrides_json)\n    with open(out_path, \"wb\") as o:\n        o.write(out)\n    return j\n", "nk_outline.py": "\"\"\"Final, standalone step: replace ONLY the outline (geometry) of chosen mark glyphs in a\ndestination TrueType font with the source font's outline, fitted to the destination\nglyph's bounding box.\n\nGuarantees (checked by the test-suite, not just promised):\n- the destination glyph's bbox is reproduced exactly, so advance width, side bearings,\n  hhea/head extents stay valid without touching hmtx/hhea/head;\n- glyph order / glyph IDs, cmap, GSUB, GPOS, GDEF, name, OS/2, hmtx and every other\n  table are left as raw bytes; every glyph that is not replaced keeps its raw bytes;\n- only glyf (+ loca, and maxp upper bounds when a new outline needs them) change.\nNothing from the earlier transfer steps is required: any two fonts work.\"\"\"\nimport io\nimport json\nimport struct\nfrom fontTools.ttLib import TTFont\nfrom fontTools.ttLib.tables._g_l_y_f import Glyph\nfrom fontTools.pens.ttGlyphPen import TTGlyphPen\nfrom fontTools.pens.cu2quPen import Cu2QuPen\nfrom fontTools.pens.recordingPen import DecomposingRecordingPen\n\nNIKUD = [0x05C8, *range(0x05B0, 0x05BE), 0x05BF, 0x05C1, 0x05C2, 0x05C4, 0x05C5, 0x05C7]\nTAAMIM = list(range(0x0591, 0x05B0))\nALL_MARKS = sorted(set(NIKUD) | set(TAAMIM))\n\n\ndef _open(data):\n    # recalcBBoxes=False: never recompute bboxes / maxp / head extents behind our back.\n    return TTFont(io.BytesIO(bytes(data)), lazy=True, recalcBBoxes=False, recalcTimestamp=False)\n\n\ndef _raw_bbox(glyph):\n    \"\"\"Stored header bbox of a glyf glyph, read without expanding (so untouched glyphs\n    stay raw bytes). None for an empty glyph.\"\"\"\n    d = getattr(glyph, \"data\", None)\n    if d is None:\n        return None if not glyph.numberOfContours else (glyph.xMin, glyph.yMin, glyph.xMax, glyph.yMax)\n    if len(d) < 10:\n        return None\n    n, x0, y0, x1, y1 = struct.unpack(\">hhhhh\", d[:10])\n    return None if n == 0 else (x0, y0, x1, y1)\n\n\ndef _source_glyph(src, name, glyphset, is_cff):\n    \"\"\"Decomposed outline of a source glyph as a simple TrueType Glyph (quadratic),\n    or None when it is empty.\"\"\"\n    rec = DecomposingRecordingPen(glyphset)\n    glyphset[name].draw(rec)\n    pen = TTGlyphPen(None)\n    target = Cu2QuPen(pen, max_err=1.0, reverse_direction=True) if is_cff else pen\n    rec.replay(target)\n    g = pen.glyph()\n    if not g.numberOfContours or g.numberOfContours < 0:\n        return None\n    return g\n\n\ndef _control_bbox(coords):\n    xs = [p[0] for p in coords]\n    ys = [p[1] for p in coords]\n    return min(xs), min(ys), max(xs), max(ys)\n\n\ndef _fit(glyph, dst_bbox):\n    \"\"\"Map the glyph's control-point bbox onto dst_bbox exactly (extremes land on integer\n    targets, so rounding cannot move them).\"\"\"\n    sx0, sy0, sx1, sy1 = _control_bbox(glyph.coordinates)\n    dx0, dy0, dx1, dy1 = dst_bbox\n    sw, sh = sx1 - sx0, sy1 - sy0\n    if sw <= 0 or sh <= 0:\n        return False\n    kx, ky = (dx1 - dx0) / sw, (dy1 - dy0) / sh\n    coords = glyph.coordinates\n    for i in range(len(coords)):\n        x, y = coords[i]\n        nx = dx1 if x == sx1 else dx0 + (x - sx0) * kx\n        ny = dy1 if y == sy1 else dy0 + (y - sy0) * ky\n        coords[i] = (int(round(nx)), int(round(ny)))\n    return True\n\n\ndef _cmap_marks(font):\n    cm = font.getBestCmap() or {}\n    return {cp: cm[cp] for cp in ALL_MARKS if cp in cm}\n\n\ndef scan(src_bytes, dst_bytes):\n    \"\"\"Which marks exist in each font, and whether the destination can be edited.\"\"\"\n    src, dst = _open(src_bytes), _open(dst_bytes)\n    sm, dm = _cmap_marks(src), _cmap_marks(dst)\n    problem = None\n    if \"glyf\" not in dst:\n        problem = \"פונט היעד אינו TrueType (אין טבלת glyf, כנראה CFF/OTF). החלפת גאומטריה נתמכת רק ביעד TTF.\"\n    elif \"gvar\" in dst:\n        problem = \"פונט היעד הוא פונט משתנה (gvar). החלפת קווים הייתה שוברת את הווריאציות, ולכן היא חסומה.\"\n    return json.dumps({\"src\": sorted(sm), \"dst\": sorted(dm), \"problem\": problem})\n\n\ndef run(src_bytes, dst_bytes, cps, opts=None):\n    \"\"\"Returns (font_bytes, report_lines, replaced_codepoints).\"\"\"\n    opts = opts or {}\n    with_variants = bool(opts.get(\"variants\"))\n    src, dst = _open(src_bytes), _open(dst_bytes)\n    if \"glyf\" not in dst:\n        raise ValueError(\"פונט היעד אינו TrueType (אין glyf). נתמך רק יעד TTF.\")\n    if \"gvar\" in dst:\n        raise ValueError(\"פונט היעד הוא פונט משתנה (gvar). לא נתמך.\")\n    selected = [cp for cp in sorted(set(cps)) if cp in set(ALL_MARKS)]\n    sm, dm = _cmap_marks(src), _cmap_marks(dst)\n    dcmap = dst.getBestCmap()\n    sgs = src.getGlyphSet()\n    is_cff = \"CFF \" in src or \"CFF2\" in src\n    glyf, maxp = dst[\"glyf\"], dst[\"maxp\"]\n    order = set(dst.getGlyphOrder())\n    s_order = set(src.getGlyphOrder())\n    users = {}\n    for cp, g in dcmap.items():\n        users.setdefault(g, set()).add(cp)\n\n    report, done, replaced_cps = [], {}, []\n    jobs = []  # (label, dst glyph, src glyph)\n    for cp in selected:\n        label = f\"U+{cp:04X}\"\n        if cp not in sm:\n            report.append(f\"{label}: חסר בפונט המקור, לא שונה.\")\n            continue\n        if cp not in dm:\n            report.append(f\"{label}: חסר בפונט היעד, לא שונה.\")\n            continue\n        dg, sg = dm[cp], sm[cp]\n        other = users[dg] - set(selected)\n        if other:\n            report.append(f\"{label}: הגליף {dg} משמש גם את \" +\n                          \", \".join(f\"U+{c:04X}\" for c in sorted(other)[:4]) +\n                          \" שלא נבחרו, לא שונה כדי לא לשנות אותם.\")\n            continue\n        jobs.append((label, cp, dg, sg))\n        if with_variants:\n            for name in sorted(order):\n                if name.startswith(dg + \".\") and sg + name[len(dg):] in s_order:\n                    jobs.append((label + \" \" + name[len(dg):], None, name, sg + name[len(dg):]))\n\n    extra_pts = extra_cont = 0\n    for label, cp, dg, sg in jobs:\n        if dg in done:\n            report.append(f\"{label}: הגליף {dg} כבר הוחלף על ידי סימן אחר, דולג.\")\n            continue\n        bbox = _raw_bbox(glyf.glyphs[dg])\n        if bbox is None:\n            report.append(f\"{label}: גליף היעד ריק, אין BBox להתאמה.\")\n            continue\n        if bbox[2] - bbox[0] <= 0 or bbox[3] - bbox[1] <= 0:\n            report.append(f\"{label}: ה-BBox של גליף היעד שטוח, לא שונה.\")\n            continue\n        g = _source_glyph(src, sg, sgs, is_cff)\n        if g is None:\n            report.append(f\"{label}: גליף המקור ריק, לא שונה.\")\n            continue\n        if not _fit(g, bbox):\n            report.append(f\"{label}: ה-BBox של גליף המקור שטוח, לא שונה.\")\n            continue\n        g.recalcBounds(glyf)\n        got = (g.xMin, g.yMin, g.xMax, g.yMax)\n        if got != tuple(bbox):  # cannot happen by construction; refuse rather than drift\n            report.append(f\"{label}: ה-BBox לא נשמר ({got} מול {tuple(bbox)}), לא שונה.\")\n            continue\n        glyf.glyphs[dg] = g\n        done[dg] = sg\n        extra_pts = max(extra_pts, len(g.coordinates))\n        extra_cont = max(extra_cont, g.numberOfContours)\n        if cp is not None:\n            replaced_cps.append(cp)\n        report.append(f\"{label}: {dg} ← {sg} (BBox {bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]}).\")\n\n    if not done:\n        out = io.BytesIO()\n        dst.save(out)\n        return out.getvalue(), report + [\"לא הוחלף אף גליף.\"], []\n\n    # maxp holds upper bounds: only ever raise them, never touch anything else.\n    if extra_pts > maxp.maxPoints:\n        maxp.maxPoints = extra_pts\n    if extra_cont > maxp.maxContours:\n        maxp.maxContours = extra_cont\n    out = io.BytesIO()\n    dst.flavor = None\n    dst.save(out)\n    return out.getvalue(), report, replaced_cps\n\n\ndef run_files(src_path, dst_path, cps_json, opts_json, out_path):\n    with open(src_path, \"rb\") as a, open(dst_path, \"rb\") as b:\n        out, report, cps = run(a.read(), b.read(), json.loads(cps_json or \"[]\"), json.loads(opts_json or \"{}\"))\n    with open(out_path, \"wb\") as o:\n        o.write(out)\n    return json.dumps({\"report\": report, \"replaced\": cps})\n\n\ndef scan_files(src_path, dst_path):\n    with open(src_path, \"rb\") as a, open(dst_path, \"rb\") as b:\n        return scan(a.read(), b.read())\n", "nk_shevana.py": "\"\"\"Part 4: make U+05C8 (sheva na) lay out exactly like U+05B0 (sheva), and optionally\nlet U+0328 (combining ogonek) display the same glyph.\n\nWhy: fonts usually wire only the plain sheva into their rules (ccmp ligatures such as\nfinal-kaf+sheva, spacing/context lookups, mark-to-mark). A glyph that is merely a new\ncopy of the sheva shape then lays out differently. This pass clones every rule that\nmentions the sheva so the sheva-na glyph is treated identically.\n\nOptional U+0328 support: browsers whose Unicode data does not know U+05C8 treat it as a\nnon-mark, so U+05C8 + meteg breaks there. U+0328 is a real combining mark; mapping it to\nthe same glyph works everywhere. Such engines sort U+0328 (ccc 202) AFTER the meteg, so one\nextra ccmp rule restores the order [base][sheva-na][meteg] when it sees [base][meteg][sheva-na].\n\"\"\"\nimport copy\nfrom fontTools.ttLib.tables import otTables as ot\nfrom fontTools.ttLib.tables._g_l_y_f import Glyph\n\nSHEVA, SHEVA_NA, METEG, OGONEK = 0x05B0, 0x05C8, 0x05BD, 0x0328\n\n\ndef _uni_cmaps(font):\n    return [t for t in font[\"cmap\"].tables if t.isUnicode()]\n\n\ndef _new_glyph_name(font, base):\n    n, i = base, 1\n    while n in font.getGlyphOrder():\n        i += 1\n        n = f\"{base}.{i}\"\n    return n\n\n\ndef _add_glyph(font, name, glyph, metrics, gdef_class):\n    order = font.getGlyphOrder()\n    font[\"glyf\"].glyphs[name] = glyph\n    font[\"glyf\"].glyphOrder = order + [name]\n    font.setGlyphOrder(order + [name])\n    font[\"hmtx\"].metrics[name] = metrics\n    if \"GDEF\" in font and font[\"GDEF\"].table.GlyphClassDef is not None:\n        if gdef_class:\n            font[\"GDEF\"].table.GlyphClassDef.classDefs[name] = gdef_class\n    for t in (\"hdmx\", \"LTSH\"):      # per-glyph caches; they would no longer match the glyph count\n        if t in font:\n            del font[t]\n    if \"post\" in font and hasattr(font[\"post\"], \"extraNames\"):\n        pass\n\n\ndef _clone_in_ot(obj, pairs, st):\n    \"\"\"Add the new glyph wherever the old one appears in a coverage, class definition or mapping.\"\"\"\n    if isinstance(obj, ot.Coverage):\n        for s, n in pairs:\n            if s in obj.glyphs and n not in obj.glyphs:\n                obj.glyphs.append(n); st[\"cov\"] += 1\n        return\n    if isinstance(obj, ot.ClassDef):\n        for s, n in pairs:\n            if s in obj.classDefs and n not in obj.classDefs:\n                obj.classDefs[n] = obj.classDefs[s]; st[\"cls\"] += 1\n        return\n    for k, v in list(vars(obj).items()):\n        if k == \"mapping\" and isinstance(v, dict):\n            for s, n in pairs:\n                if s in v and n not in v:\n                    val = v[s]\n                    v[n] = [(n if x == s else x) for x in val] if isinstance(val, list) else n\n                    st[\"map\"] += 1\n        elif isinstance(v, list):\n            for x in v:\n                if hasattr(x, \"__dict__\"):\n                    _clone_in_ot(x, pairs, st)\n        elif hasattr(v, \"__dict__\"):\n            _clone_in_ot(v, pairs, st)\n\n\ndef _resort(font, cov, *arrays):\n    \"\"\"Keep a coverage table and its parallel record arrays sorted by glyph id.\"\"\"\n    idx = sorted(range(len(cov.glyphs)), key=lambda i: font.getGlyphID(cov.glyphs[i]))\n    cov.glyphs[:] = [cov.glyphs[i] for i in idx]\n    for arr in arrays:\n        arr[:] = [arr[i] for i in idx]\n\n\ndef _clone_in_layout(font, tbl, pairs, warn):\n    st = dict(cov=0, cls=0, map=0, mark=0, base=0, pair=0)\n    for li, lk in enumerate(tbl.LookupList.Lookup):\n        for sub in lk.SubTable:\n            s = getattr(sub, \"ExtSubTable\", sub)\n            t = type(s).__name__\n            if t == \"LigatureSubst\":\n                continue                                    # handled explicitly\n            if t in (\"MarkBasePos\", \"MarkLigPos\", \"MarkMarkPos\"):\n                mark_cov, mark_arr = (\"MarkCoverage\", \"MarkArray\") if t != \"MarkMarkPos\" else (\"Mark1Coverage\", \"Mark1Array\")\n                for sg, ng in pairs:\n                    mc = getattr(s, mark_cov)\n                    if sg in mc.glyphs and ng not in mc.glyphs:\n                        arr = getattr(s, mark_arr)\n                        arr.MarkRecord.append(copy.deepcopy(arr.MarkRecord[mc.glyphs.index(sg)]))\n                        mc.glyphs.append(ng); arr.MarkCount = len(arr.MarkRecord)\n                        _resort(font, mc, arr.MarkRecord); st[\"mark\"] += 1\n                    if t == \"MarkBasePos\" and sg in s.BaseCoverage.glyphs and ng not in s.BaseCoverage.glyphs:\n                        bc = s.BaseCoverage; arr = s.BaseArray\n                        arr.BaseRecord.append(copy.deepcopy(arr.BaseRecord[bc.glyphs.index(sg)]))\n                        bc.glyphs.append(ng); arr.BaseCount = len(arr.BaseRecord)\n                        _resort(font, bc, arr.BaseRecord); st[\"base\"] += 1\n                    if t == \"MarkMarkPos\" and sg in s.Mark2Coverage.glyphs and ng not in s.Mark2Coverage.glyphs:\n                        bc = s.Mark2Coverage; arr = s.Mark2Array\n                        arr.Mark2Record.append(copy.deepcopy(arr.Mark2Record[bc.glyphs.index(sg)]))\n                        bc.glyphs.append(ng); arr.Mark2Count = len(arr.Mark2Record)\n                        _resort(font, bc, arr.Mark2Record); st[\"base\"] += 1\n                    if t == \"MarkLigPos\" and sg in s.LigatureCoverage.glyphs and ng not in s.LigatureCoverage.glyphs:\n                        warn(f\"{ng}: mark-to-ligature base not cloned (lookup {li})\")\n                continue\n            if t == \"PairPos\" and s.Format == 1:\n                for sg, ng in pairs:\n                    cg = s.Coverage.glyphs\n                    if sg in cg and ng not in cg:\n                        s.PairSet.append(copy.deepcopy(s.PairSet[cg.index(sg)])); cg.append(ng)\n                        s.PairSetCount = len(s.PairSet)\n                        _resort(font, s.Coverage, s.PairSet); st[\"pair\"] += 1\n                continue\n            if t in (\"SinglePos\", \"CursivePos\") or (t == \"SingleSubst\" and False):\n                for sg, ng in pairs:\n                    if hasattr(s, \"Coverage\") and sg in s.Coverage.glyphs and ng not in s.Coverage.glyphs:\n                        warn(f\"{ng}: {t} entry not cloned (lookup {li})\")\n                continue\n            _clone_in_ot(s, pairs, st)\n    return st\n\n\ndef _shift_lookup_refs(obj, by):\n    if hasattr(obj, \"SubstLookupRecord\"):\n        for r in obj.SubstLookupRecord:\n            r.LookupListIndex += by\n    for v in vars(obj).values():\n        if isinstance(v, list):\n            for x in v:\n                if hasattr(x, \"__dict__\"):\n                    _shift_lookup_refs(x, by)\n        elif hasattr(v, \"__dict__\"):\n            _shift_lookup_refs(v, by)\n\n\ndef _cov(glyphs):\n    c = ot.Coverage(); c.glyphs = list(glyphs); return c\n\n\ndef _lookup(ltype, sub):\n    l = ot.Lookup(); l.LookupType = ltype; l.LookupFlag = 0; l.SubTable = [sub]; l.SubTableCount = 1\n    return l\n\n\ndef apply(font, report, map_ogonek=True):\n    if \"glyf\" not in font or \"GSUB\" not in font or not font[\"GSUB\"].table.LookupList:\n        report.append(\"Sheva-na layout: skipped (needs a TrueType font with GSUB).\")\n        return\n    cmap = font.getBestCmap()\n    sh, na = cmap.get(SHEVA), cmap.get(SHEVA_NA)\n    if not sh or not na or sh == na:\n        report.append(\"Sheva-na layout: skipped (font lacks distinct U+05B0 / U+05C8 glyphs).\")\n        return\n    warns = []\n    gs = font[\"GSUB\"].table\n    gsub_pairs = [(sh, na)]\n    new_glyphs = []\n\n    # 1. GSUB ligatures that involve the sheva (CGJ, dotted circle, final kaf + sheva ...)\n    for lk in gs.LookupList.Lookup:\n        for sub in lk.SubTable:\n            s = getattr(sub, \"ExtSubTable\", sub)\n            if type(s).__name__ != \"LigatureSubst\":\n                continue\n            for first, ligs in list(s.ligatures.items()):\n                for lig in list(ligs):\n                    comps = [first] + list(lig.Component)\n                    if sh not in comps:\n                        continue\n                    ncomps = [na if c == sh else c for c in comps]\n                    if any(l2.Component == ncomps[1:] for l2 in s.ligatures.get(ncomps[0], [])):\n                        continue\n                    res = lig.LigGlyph\n                    if res == sh:\n                        out = na\n                    else:\n                        g = font[\"glyf\"][res]\n                        if not g.isComposite() or not any(c.glyphName == sh for c in g.components):\n                            warns.append(f\"ligature {'+'.join(comps)} -> {res} not cloned (not a composite containing the sheva)\")\n                            continue\n                        out = res.replace(sh, na) if sh in res else res + \".shevana\"\n                        if out in font.getGlyphOrder():\n                            out = _new_glyph_name(font, out)\n                        ng = copy.deepcopy(g)\n                        for c in ng.components:\n                            if c.glyphName == sh:\n                                c.glyphName = na\n                        _add_glyph(font, out, ng, font[\"hmtx\"].metrics[res],\n                                   font[\"GDEF\"].table.GlyphClassDef.classDefs.get(res) if \"GDEF\" in font and font[\"GDEF\"].table.GlyphClassDef else None)\n                        gsub_pairs.append((res, out)); new_glyphs.append(out)\n                    nl = ot.Ligature(); nl.Component = ncomps[1:]; nl.LigGlyph = out; nl.CompCount = len(ncomps)\n                    s.ligatures.setdefault(ncomps[0], []).append(nl)\n\n    # 2. every other GSUB / GPOS rule that mentions the sheva (or a cloned ligature glyph)\n    st_gsub = _clone_in_layout(font, gs, gsub_pairs, warns.append)\n    st_gpos = {}\n    if \"GPOS\" in font and font[\"GPOS\"].table.LookupList:\n        st_gpos = _clone_in_layout(font, font[\"GPOS\"].table, gsub_pairs, warns.append)\n\n    # 3. U+0328 shows the same glyph\n    for t in _uni_cmaps(font):\n        if map_ogonek:\n            t.cmap[OGONEK] = na\n        else:\n            t.cmap.pop(OGONEK, None)\n\n    # 4. order fix for engines that sort U+0328 after the meteg: [base][meteg][na] -> [base][na][meteg]\n    meteg = cmap.get(METEG)\n    swapped = False\n    if map_ogonek and meteg and \"GDEF\" in font:\n        SW = \"_swap_meteg_shevana\"\n        ccmps = [r for r in gs.FeatureList.FeatureRecord if r.FeatureTag == \"ccmp\"]\n        gcd = font[\"GDEF\"].table.GlyphClassDef\n        bases = [g for g, c in gcd.classDefs.items() if c == 1] if gcd else []\n        if cmap.get(0x05BC) and cmap[0x05BC] not in bases:\n            bases.append(cmap[0x05BC])   # base + dagesh + meteg + U+0328 sorts the same way\n        if SW not in font.getGlyphOrder() and ccmps and bases:\n            _add_glyph(font, SW, _empty_glyph(), (0, 0), 2)\n            by = 3\n            for lk in gs.LookupList.Lookup:\n                for sub in lk.SubTable:\n                    _shift_lookup_refs(getattr(sub, \"ExtSubTable\", sub), by)\n            for r in gs.FeatureList.FeatureRecord:\n                r.Feature.LookupListIndex = [i + by for i in r.Feature.LookupListIndex]\n            ctx = ot.ChainContextSubst(); ctx.Format = 3\n            ctx.BacktrackGlyphCount = 1; ctx.BacktrackCoverage = [_cov(bases)]\n            ctx.InputGlyphCount = 2; ctx.InputCoverage = [_cov([meteg]), _cov([na])]\n            ctx.LookAheadGlyphCount = 0; ctx.LookAheadCoverage = []\n            rec = ot.SubstLookupRecord(); rec.SequenceIndex = 0; rec.LookupListIndex = 1\n            ctx.SubstCount = 1; ctx.SubstLookupRecord = [rec]\n            lig = ot.LigatureSubst(); lig.Format = 1\n            L = ot.Ligature(); L.Component = [na]; L.LigGlyph = SW; L.CompCount = 2\n            lig.ligatures = {meteg: [L]}\n            mul = ot.MultipleSubst(); mul.Format = 1; mul.mapping = {SW: [na, meteg]}\n            gs.LookupList.Lookup[0:0] = [_lookup(6, ctx), _lookup(4, lig), _lookup(2, mul)]\n            gs.LookupList.LookupCount = len(gs.LookupList.Lookup)\n            seen = set()\n            for r in ccmps:\n                if id(r.Feature) not in seen:\n                    r.Feature.LookupListIndex = [0, 2] + r.Feature.LookupListIndex\n                    r.Feature.LookupCount = len(r.Feature.LookupListIndex); seen.add(id(r.Feature))\n            swapped = True\n        elif not ccmps:\n            warns.append(\"no ccmp feature: meteg order fix for U+0328 skipped\")\n\n    n = sum(v for v in st_gsub.values()) + sum(v for v in st_gpos.values())\n    report.append(f\"Sheva-na layout: U+05C8 now follows the same rules as U+05B0 ({n} table entries cloned, \"\n                  f\"{len(new_glyphs)} new ligature glyph(s)\" + (\": \" + \", \".join(new_glyphs) if new_glyphs else \"\") + \").\")\n    if map_ogonek:\n        report.append(\"U+0328 mapped to the sheva-na glyph\" + (\" (+ meteg order fix).\" if swapped else \".\"))\n    for w in warns:\n        report.append(\"Warning: \" + w)\n\n\ndef _empty_glyph():\n    g = Glyph(); g.numberOfContours = 0\n    return g\n"};
+const PYODIDE_VERSION = "0.27.7";
+const NIKUD_RANGE = [0x5C8,0x5B0,0x5B1,0x5B2,0x5B3,0x5B4,0x5B5,0x5B6,0x5B7,0x5B8,0x5B9,0x5BA,0x5BB,0x5BC,0x5BD,0x5BF,0x5C1,0x5C2,0x5C4,0x5C5,0x5C7];
+const $ = id => document.getElementById(id);
+const state = {src:null,dst:null,out:null,editor:null,overrides:{},sel:null,faces:{}};
+
+/* ---------- engine (Pyodide, or a mock for tests) ---------- */
+let enginePromise = null;
+function setStatus(msg, cls){ const s=$("status"); s.textContent=msg; s.className=cls||""; }
+function loadScript(src){ return new Promise((res,rej)=>{ const e=document.createElement("script"); e.src=src; e.onload=res; e.onerror=()=>rej(new Error("לא ניתן לטעון "+src)); document.head.appendChild(e); }); }
+function getEngine(){
+  if (window.__NK_MOCK) return Promise.resolve(window.__NK_MOCK);
+  if (!enginePromise) enginePromise = (async()=>{
+    setStatus("טוען את מנוע הפייתון (בפעם הראשונה כ-10 עד 20 שניות)...");
+    const base = "https://cdn.jsdelivr.net/pyodide/v"+PYODIDE_VERSION+"/full/";
+    await loadScript(base+"pyodide.js");
+    const py = await loadPyodide({indexURL: base});
+    await py.loadPackage(["fonttools","numpy"]);
+    try { py.FS.mkdirTree("/home/pyodide"); } catch(e) {}
+    for (const [name, code] of Object.entries(MODULES)) py.FS.writeFile("/home/pyodide/"+(name.endsWith(".py")?name:name+".py"), code);
+    py.runPython("import sys, importlib\nif '/home/pyodide' not in sys.path: sys.path.insert(0,'/home/pyodide')\nimportlib.invalidate_caches()");
+    const api = py.pyimport("nk_api");
+    return { async run(src, dst, opts, overrides){
+      py.FS.writeFile("/src.font", src); py.FS.writeFile("/dst.font", dst);
+      const json = api.run_files("/src.font","/dst.font",JSON.stringify(opts),JSON.stringify(overrides),"/out.ttf");
+      return { font: py.FS.readFile("/out.ttf"), json: JSON.parse(json) };
+    },
+    async scanOutline(src, dst){
+      py.FS.writeFile("/o_src.font", src); py.FS.writeFile("/o_dst.font", dst);
+      return JSON.parse(py.pyimport("nk_outline").scan_files("/o_src.font","/o_dst.font"));
+    },
+    async outline(src, dst, cps, opts){
+      py.FS.writeFile("/o_src.font", src); py.FS.writeFile("/o_dst.font", dst);
+      const json = py.pyimport("nk_outline").run_files("/o_src.font","/o_dst.font",JSON.stringify(cps),JSON.stringify(opts||{}),"/o_out.ttf");
+      return { font: py.FS.readFile("/o_out.ttf"), json: JSON.parse(json) };
+    }};
+  })().catch(e=>{ enginePromise=null; throw e; });
+  return enginePromise;
+}
+
+/* ---------- file inputs ---------- */
+function wireDrop(dropId, inputId, nameId, key){
+  const d=$(dropId), inp=$(inputId);
+  const take = async f => {
+    if(!f) return;
+    state[key] = {name:f.name, bytes:new Uint8Array(await f.arrayBuffer())};
+    $(nameId).textContent = f.name + " (" + Math.round(f.size/1024) + " KB)";
+    d.classList.add("full");
+    const fam = await registerFace(key, state[key]);
+    if (key==="dst") buildMarkChoices();
+    if (key==="dst" && !$("family").value) $("family").placeholder = "ברירת מחדל: " + defaultFamily();
+    updateGo(); refreshPreview(); if(typeof oUpdate==="function") oUpdate();
+  };
+  d.addEventListener("click",()=>inp.click());
+  d.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();inp.click();} });
+  inp.addEventListener("change",()=>take(inp.files[0]));
+  d.addEventListener("dragover",e=>{e.preventDefault();d.classList.add("over");});
+  d.addEventListener("dragleave",()=>d.classList.remove("over"));
+  d.addEventListener("drop",e=>{e.preventDefault();d.classList.remove("over");take(e.dataTransfer.files[0]);});
+}
+function defaultFamily(){ return state.dst ? state.dst.name.replace(/\.(ttf|otf|woff2?)$/i,"").replace(/[-_]?(regular|bold)$/i,"") + " Nikud" : "Nikud"; }
+async function registerFace(key, file){
+  const fam = "nk-"+key+"-"+Date.now();
+  try{
+    const ff = new FontFace(fam, file.bytes.slice().buffer);
+    await ff.load(); document.fonts.add(ff);
+    state.faces[key]=fam;
+  }catch(e){ state.faces[key]=null; setStatus("הדפדפן לא הצליח לקרוא את "+file.name+" לתצוגה (הכלי עצמו עדיין יכול לעבד אותו).","err"); }
+}
+function updateGo(){ $("go").disabled = !(state.src && state.dst); }
+function refreshPreview(){
+  const t=$("txt").value, fs=$("fs").value+"px";
+  for (const [id,key] of [["pvSrc","src"],["pvDst","dst"],["pvOut","out"]]){
+    const el=$(id); el.textContent=t; el.style.setProperty("--fs",fs);
+    el.style.fontFamily = state.faces[key] ? "'"+state.faces[key]+"'" : "";
+  }
+}
+
+/* ---------- run ---------- */
+function currentOpts(){
+  const kinds=[]; if($("kNikud").checked)kinds.push("nikud"); if($("kTaamim").checked)kinds.push("taamim");
+  return { kinds, markScale:parseFloat($("markScale").value)||1, dx:parseFloat($("adx").value)||0, dy:parseFloat($("ady").value)||0,
+           dyBelow:parseFloat($("adyBelow").value)||0, dyAbove:parseFloat($("adyAbove").value)||0, groups:state.groups,
+           family: $("family").value.trim() || defaultFamily(), replaceCps:[...state.replaceCps],
+           shevaNa: $("kShevaNa").checked, mapOgonek: $("kOgonek").checked };
+}
+/* Manual anchor edits are absolute positions. When the global / group offsets change,
+   move each edited anchor by the same difference as its zone, so the edit keeps its
+   place relative to the automatic layout instead of staying frozen. */
+state.applied={dx:0,dy:0,dyBelow:0,dyAbove:0};
+state.groups={}; state.gApplied={};
+function zoneShift(o,z){ return (o.dy||0)+(z==="below"?(o.dyBelow||0):z==="above"?(o.dyAbove||0):0); }
+function shiftOverrides(now){
+  const was=state.applied, rows=(state.editor&&state.editor.rows)||[];
+  for(const [b,per] of Object.entries(state.overrides)){
+    for(const [key,ov] of Object.entries(per)){
+      const r=rows.find(x=>x.base===b&&x.key===key);
+      if(!r||!r.zone) continue;
+      ov[0]+=(now.dx||0)-(was.dx||0);
+      ov[1]+=zoneShift(now,r.zone)-zoneShift(was,r.zone);
+    }
+  }
+  state.applied={dx:now.dx||0,dy:now.dy||0,dyBelow:now.dyBelow||0,dyAbove:now.dyAbove||0};
+}
+async function runBuild(){
+  if(!(state.src&&state.dst)) return;
+  $("go").disabled=true; $("apply").disabled=true;
+  try{
+    const eng = await getEngine();
+    setStatus("בונה את הפונט...");
+    await new Promise(r=>setTimeout(r,30));
+    shiftOverrides(currentOpts());
+    const res = await eng.run(state.src.bytes, state.dst.bytes, currentOpts(), state.overrides);
+    state.out = {name:(currentOpts().family||"nikud").replace(/\s+/g,"-")+".ttf", bytes:res.font};
+    state.editor = res.json.editor; state.gApplied = JSON.parse(JSON.stringify(state.groups));
+    const rep=$("report"); rep.hidden=false; rep.textContent=res.json.report.join("\n");
+    await registerFace("out", state.out);
+    refreshPreview(); if(state.editor && state.editor.bases.length) buildEditor(); else $("edSec").hidden=true; $("dlSec").hidden=false; $("dlName").textContent=state.out.name;
+    setStatus("הפונט מוכן. בדקו את התצוגה המקדימה ותקנו עוגנים במידת הצורך.","ok");
+  }catch(e){ console.error(e); setStatus("שגיאה: "+(e.message||e).toString().split("\n").slice(-12).join("\n"),"err"); }
+  finally{ updateGo(); if(typeof oUpdate==="function") oUpdate(); }
+}
+
+/* ---------- anchor editor ---------- */
+const SVGNS="http://www.w3.org/2000/svg";
+const MARK_NAMES={0x5B0:"שבא",0x5B1:"חטף סגול",0x5B2:"חטף פתח",0x5B3:"חטף קמץ",0x5B4:"חיריק",0x5B5:"צירי",0x5B6:"סגול",0x5B7:"פתח",0x5B8:"קמץ",0x5B9:"חולם",0x5BA:"חולם חסר",0x5BB:"קובוץ",0x5BC:"דגש / שורוק",0x5BD:"געיה",0x5BF:"רפה",0x5C1:"נקודת שין (ימין)",0x5C2:"נקודת שין (שמאל)",0x5C4:"נקודה עליונה",0x5C5:"נקודה תחתונה",0x5C7:"קמץ קטן",
+0x591:"אתנחתא",0x592:"סגולתא",0x593:"שלשלת",0x594:"זקף קטן",0x595:"זקף גדול",0x596:"טפחא",0x597:"רביע",0x598:"זרקא",0x599:"פשטא",0x59A:"יתיב",0x59B:"תביר",0x59C:"גרש",0x59D:"גרש מוקדם",0x59E:"גרשיים",0x59F:"קרני פרה",0x5A0:"תלישא גדולה",0x5A1:"פזר",0x5A2:"אתנח הפוך",0x5A3:"מונח",0x5A4:"מהפך",0x5A5:"מרכא",0x5A6:"מרכא כפולה",0x5A7:"דרגא",0x5A8:"קדמא",0x5A9:"תלישא קטנה",0x5AA:"ירח בן יומו",0x5AB:"עולה",0x5AC:"אילוי",0x5AD:"דחי",0x5AE:"צינור",0x5AF:"עיגול מסורה"};
+const cpName = cp => (cp === 0x05C8 ? "שווא נע מודגש (U+05C8)" : MARK_NAMES[cp]) || ("U+"+cp.toString(16).toUpperCase().padStart(4,"0"));
+const cpChar = cp => "◌"+String.fromCodePoint(cp);
+const TAAMIM_RANGE=Array.from({length:0x05B0-0x0591},(_,i)=>0x0591+i);
+const ALL_MARK_CPS=[...new Set([...NIKUD_RANGE,...TAAMIM_RANGE])].sort((a,b)=>a-b);
+state.replaceCps=new Set(ALL_MARK_CPS);
+function buildMarkChoices(){
+  const wrap=$("markChoices"); wrap.textContent="";
+  wrap.style.setProperty("--face",state.faces.dst ? "'"+state.faces.dst+"'" : "inherit");
+  for(const cp of ALL_MARK_CPS){
+    const group=TAAMIM_RANGE.includes(cp)?"taamim":"nikud";
+    const lb=document.createElement("label"); lb.dataset.group=group;
+    const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=state.replaceCps.has(cp);
+    cb.dataset.cp=cp;
+    cb.addEventListener("change",()=>{if(cb.checked)state.replaceCps.add(cp);else state.replaceCps.delete(cp);});
+    const glyph=document.createElement("span"); glyph.className="mark-char"; glyph.textContent=cpChar(cp);
+    const name=document.createElement("span"); name.textContent=cpName(cp);
+    lb.append(cb,glyph,name); wrap.append(lb);
+  }
+  updateMarkVisibility();
+}
+function updateMarkVisibility(){
+  for(const lb of $("markChoices").children){
+    lb.hidden=lb.dataset.group==="nikud"?!$("kNikud").checked:!$("kTaamim").checked;
+  }
+}
+$("markAll").addEventListener("click",()=>{for(const cp of ALL_MARK_CPS)state.replaceCps.add(cp);buildMarkChoices();});
+$("markNone").addEventListener("click",()=>{state.replaceCps.clear();buildMarkChoices();});
+$("kNikud").addEventListener("change",updateMarkVisibility);
+$("kTaamim").addEventListener("change",updateMarkVisibility);
+buildMarkChoices();
+
+state.mfilter = ""; state.selKey = null; state.showAll = false; state.combo = new Set(); state.live = {};
+function mk(tag,attrs,parent){ const e=document.createElementNS(SVGNS,tag); for(const k in attrs)e.setAttribute(k,attrs[k]); if(parent)parent.appendChild(e); return e; }
+function el(tag,props,parent){ const e=document.createElement(tag); if(props)Object.assign(e,props); if(parent)parent.appendChild(e); return e; }
+function chOf(name){ const g=state.editor.glyphs[name]; return g&&g.cp ? String.fromCodePoint(g.cp) : null; }
+function editedCount(){ return Object.values(state.overrides).reduce((n,o)=>n+Object.keys(o).length,0); }
+function faceStyle(node,key){ node.style.fontFamily = state.faces[key] ? "'"+state.faces[key]+"'" : ""; }
+function memberCps(key){ const ed=state.editor; return (ed.classes[key]||[]).map(m=>(ed.minfo[m[0]]||{}).cp).filter(c=>c); }
+function pickMark(r){
+  /* the mark drawn for a row: the one picked in the filter when the class has it, otherwise the first of the class */
+  const ed=state.editor, ms=ed.classes[r.key]||[];
+  if(state.mfilter){ const f=+state.mfilter; const m=ms.find(m=>(ed.minfo[m[0]]||{}).cp===f); if(m) return {name:m[0],mx:m[1],my:m[2]}; }
+  return {name:r.mark,mx:r.mx,my:r.my};
+}
+function rowLabel(r){
+  const ed=state.editor, ms=ed.classes[r.key]||[];
+  const cps=[...new Set(ms.map(m=>(ed.minfo[m[0]]||{}).cp).filter(c=>c))];
+  const sfx=[...new Set(ms.map(m=>(ed.minfo[m[0]]||{}).sfx).filter(Boolean))];
+  let shown=cps;
+  if(state.mfilter) shown=[+state.mfilter];
+  const head=shown.slice(0,3).map(c=>cpChar(c)+" "+cpName(c)).join("، ");
+  const more=cps.length-Math.min(shown.length,3);
+  const parts=[head||pickMark(r).name];
+  if(more>0 && !state.mfilter) parts.push("ועוד "+more);
+  if(sfx.length) parts.push("וריאציה "+sfx.slice(0,2).join(" "));
+  return parts.join(" · ");
+}
+function rowsOf(base){
+  const rows=state.editor.rows.filter(r=>r.base===base);
+  if(!state.mfilter) return rows;
+  const f=+state.mfilter; return rows.filter(r=>memberCps(r.key).includes(f));
+}
+function ovOf(b,r){ return (state.overrides[b]||{})[r.key]; }
+/* Per-letter group handles: one offset for all upper marks of a letter and one for all
+   lower marks. state.groups = what the user set; state.gApplied = what the last build
+   already contains. Rows without a manual edit are shown at auto position + the pending part. */
+const ZONES=[["above","כל הסימנים העליונים"],["below","כל הסימנים התחתונים"]];
+function groupOf(b,z){ return ((state.groups[b]||{})[z])||[0,0]; }
+function groupPend(b,z){ const g=groupOf(b,z), a=((state.gApplied[b]||{})[z])||[0,0]; return [g[0]-a[0],g[1]-a[1]]; }
+function zoneRows(b,z){ return state.editor.rows.filter(r=>r.base===b&&r.zone===z); }
+function groupCount(){ let n=0; for(const per of Object.values(state.groups)) for(const g of Object.values(per)) if(g[0]||g[1]) n++; return n; }
+function posOf(b,r){ const ov=ovOf(b,r); if(ov) return [ov[0],ov[1]]; const p=r.zone?groupPend(b,r.zone):[0,0]; return [r.x+p[0],r.y+p[1]]; }
+/* move a whole group by (ddx,ddy); manual edits inside it move along */
+function moveGroup(b,z,ddx,ddy){
+  if(!ddx&&!ddy) return;
+  const g=groupOf(b,z); (state.groups[b]=state.groups[b]||{})[z]=[g[0]+ddx,g[1]+ddy];
+  for(const r of zoneRows(b,z)){ const ov=ovOf(b,r); if(ov){ ov[0]+=ddx; ov[1]+=ddy; } }
+  afterEdit(b);
+}
+
+function buildEditor(){
+  const ed=state.editor; $("edSec").hidden=false;
+  const L=$("letters"); L.textContent="";
+  const face = state.faces.out ? "'"+state.faces.out+"'" : "inherit";
+  L.style.setProperty("--face",face); $("anchors").style.setProperty("--face",face);
+  for(const b of ed.bases){
+    const isMark=b.startsWith("nk.");
+    const cp=(ed.minfo[b]||{}).cp;
+    const btn=el("button",{textContent: isMark && cp ? cpChar(cp) : (chOf(b)||b),title:(isMark && cp ? cpName(cp)+" — " : "")+b},L); btn.setAttribute("aria-pressed","false");
+    btn.dataset.base=b; if(state.overrides[b]&&Object.keys(state.overrides[b]).length)btn.classList.add("edited");
+    btn.addEventListener("click",()=>selectBase(b));
+  }
+  /* filter list: all editable marks, including mark-to-mark cantillation anchors */
+  const f=$("markFilter"); f.textContent="";
+  el("option",{value:"",textContent:"כל הסימנים"},f);
+  const cps=new Set(); for(const k in ed.classes) memberCps(k).forEach(c=>cps.add(c));
+  for(const c of [...cps].sort((a,b)=>a-b)) el("option",{value:c,textContent:cpChar(c)+"  "+cpName(c)},f);
+  f.value=[...f.options].some(o=>o.value===state.mfilter)?state.mfilter:""; state.mfilter=f.value;
+  buildCombo();
+  if(!state.sel||!ed.bases.includes(state.sel)) state.sel=ed.bases[0];
+  selectBase(state.sel); updateEdCount(); drawCombo();
+}
+function updateEdCount(){ const n=editedCount()+groupCount(); $("edCount").textContent = n? n+" עוגנים ערוכים. הם ייכנסו לפונט רק אחרי \"החל תיקונים\"" : ""; $("apply").disabled=!n; $("resetAll").disabled=!n; }
+function selectBase(b){
+  state.sel=b;
+  for(const btn of $("letters").children) btn.setAttribute("aria-pressed", btn.dataset.base===b?"true":"false");
+  const rows=rowsOf(b);
+  if(!rows.some(r=>r.key===state.selKey)) state.selKey = rows.length?rows[0].key:null;
+  drawBase(b);
+  if($("cbAll") && !$("cbAll").checked) drawCombo();
+}
+function selectRow(b,key){ state.selKey=key; drawBase(b); }
+function drawBase(b){
+  const ed=state.editor, g=ed.glyphs[b], rows=rowsOf(b);
+  if(!g) return;
+  const svg=$("cv"); svg.textContent=""; state.live={};
+  const pad=ed.upem*0.25, w=Math.max(g.adv,ed.upem*0.5)+pad*2, top=ed.ascent+ed.upem*0.45, bot=-ed.descent+ed.upem*0.3;
+  svg.setAttribute("viewBox",(-pad)+" "+(-top)+" "+w+" "+(top+bot));
+  const G=mk("g",{transform:"scale(1,-1)"},svg);
+  mk("line",{x1:-pad,x2:w-pad,y1:0,y2:0,class:"guide"},G);
+  mk("path",{d:g.d,class:"glyph"},G);
+  const vis=rows.filter(r=>r.key===state.selKey || state.showAll);
+  /* faded rows first, the selected one on top */
+  vis.sort((p,q)=>(p.key===state.selKey)-(q.key===state.selKey));
+  vis.forEach(r=>{
+    const [ax,ay]=posOf(b,r), m=pickMark(r), sel=r.key===state.selKey;
+    const mg=mk("g",{transform:"translate("+(ax-m.mx)+","+(ay-m.my)+")",class:"mg"+(sel?"":" faint")},G);
+    if(ed.glyphs[m.name]) mk("path",{d:ed.glyphs[m.name].d,class:"mk"},mg);
+    state.live[r.key]={mg,m};
+  });
+  vis.forEach(r=>{
+    const [ax,ay]=posOf(b,r), sel=r.key===state.selKey;
+    const dot=mk("circle",{cx:ax,cy:ay,r:ed.upem*(sel?0.03:0.02),class:"dot"+(ovOf(b,r)?" edited":"")+(sel?"":" faint")},G);
+    state.live[r.key].dot=dot;
+    dot.addEventListener("pointerdown",e=>{
+      e.preventDefault(); dot.setPointerCapture(e.pointerId);
+      const inv=G.getScreenCTM().inverse(); let moved=false;
+      const move=ev=>{ moved=true; const p=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(inv); setAnchor(b,r,Math.round(p.x),Math.round(p.y),false); };
+      const up=()=>{ dot.removeEventListener("pointermove",move); dot.removeEventListener("pointerup",up); if(r.key!==state.selKey||moved){ state.selKey=r.key; drawBase(b); } };
+      dot.addEventListener("pointermove",move); dot.addEventListener("pointerup",up);
+    });
+  });
+  /* group handles: a square at the centre of each zone's marks; drag = move them all together */
+  for(const [z,label] of ZONES){
+    const zr=zoneRows(b,z); if(!zr.length) continue;
+    const pts=zr.map(r=>posOf(b,r)); const cx=pts.reduce((a,p)=>a+p[0],0)/pts.length, cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+    const sz=ed.upem*0.045, hd=mk("rect",{x:cx-sz,y:cy-sz,width:sz*2,height:sz*2,class:"ghandle "+z},G);
+    const tt=mk("title",{},hd); tt.textContent=label;
+    hd.addEventListener("pointerdown",e=>{
+      e.preventDefault(); hd.setPointerCapture(e.pointerId);
+      const inv=G.getScreenCTM().inverse(); const p0=new DOMPoint(e.clientX,e.clientY).matrixTransform(inv); let lx=p0.x, ly=p0.y;
+      const move=ev=>{
+        const p=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(inv);
+        const ddx=Math.round(p.x-lx), ddy=Math.round(p.y-ly); if(!ddx&&!ddy) return; lx+=ddx; ly+=ddy;
+        moveGroup(b,z,ddx,ddy);
+        hd.setAttribute("x",+hd.getAttribute("x")+ddx); hd.setAttribute("y",+hd.getAttribute("y")+ddy);
+        for(const r of zr){ const q=posOf(b,r); liveMove(r,q[0],q[1],true); }
+        syncGroupInputs(b);
+      };
+      const up=()=>{ hd.removeEventListener("pointermove",move); hd.removeEventListener("pointerup",up); drawBase(b); };
+      hd.addEventListener("pointermove",move); hd.addEventListener("pointerup",up);
+    });
+  }
+  drawAnchorList(b,rows);
+}
+function syncGroupInputs(b){
+  for(const [z] of ZONES){ const i=state.gInputs&&state.gInputs[z]; if(i){ const g=groupOf(b,z); i[0].value=g[0]; i[1].value=g[1]; } }
+}
+function drawGroupPanel(b,A){
+  state.gInputs={};
+  for(const [z,label] of ZONES){
+    if(!zoneRows(b,z).length) continue;
+    const row=el("div",{className:"arow grow"},A);
+    el("span",{className:"pick",textContent:label,title:"מזיז את כל הסימנים שבאזור הזה יחד, וכל תיקון ידני בתוכו זז איתם"},row);
+    const g=groupOf(b,z);
+    const mkIn=(val,idx)=>{ const i=el("input",{type:"number",value:val,step:5}); i.setAttribute("aria-label",idx?"Y":"X");
+      i.addEventListener("change",()=>{ const cur=groupOf(b,z), v=parseFloat(i.value)||0; moveGroup(b,z,idx?0:v-cur[0],idx?v-cur[1]:0); drawBase(b); }); return i; };
+    const xi=mkIn(g[0],0), yi=mkIn(g[1],1); state.gInputs[z]=[xi,yi];
+    row.append("X ",xi," Y ",yi);
+    const rs=el("button",{textContent:"אפס",disabled:!(g[0]||g[1])},row);
+    rs.addEventListener("click",()=>{ const c=groupOf(b,z); moveGroup(b,z,-c[0],-c[1]); drawBase(b); });
+  }
+}
+function drawAnchorList(b,rows){
+  const A=$("anchors"); A.textContent=""; state.inputs={};
+  drawGroupPanel(b,A);
+  if(!rows.length){ el("p",{className:"hint",textContent:"אין עוגן ישיר לסימן הנבחר על הבסיס הזה. ייתכן שהוא ממוקם בהחלפת גליף או באמצעות מנגנון מיקום אחר."},A); return; }
+  rows.forEach(r=>{
+    const ov=ovOf(b,r), sel=r.key===state.selKey;
+    const row=el("div",{className:"arow"+(sel?" sel":"")},A);
+    const pick=el("button",{className:"pick",textContent:rowLabel(r),title:"עוגן "+r.key},row);
+    pick.setAttribute("aria-pressed",sel?"true":"false"); pick.addEventListener("click",()=>selectRow(b,r.key));
+    const [x,y]=posOf(b,r);
+    const mkIn=(val,idx)=>{ const i=el("input",{type:"number",value:val}); i.setAttribute("aria-label",idx?"Y":"X");
+      i.addEventListener("change",()=>{ const cur=posOf(b,r); cur[idx]=parseFloat(i.value)||0; setAnchor(b,r,cur[0],cur[1],true); }); return i; };
+    const xi=mkIn(x,0), yi=mkIn(y,1); state.inputs[r.key]=[xi,yi];
+    row.append("X ",xi," Y ",yi);
+    const rs=el("button",{textContent:"אפס",disabled:!ov},row);
+    rs.addEventListener("click",()=>{ delete state.overrides[b][r.key]; if(!Object.keys(state.overrides[b]).length)delete state.overrides[b]; afterEdit(b); drawBase(b); });
+  });
+}
+function setAnchor(b,r,x,y,redraw){
+  (state.overrides[b]=state.overrides[b]||{})[r.key]=[x,y];
+  afterEdit(b);
+  if(redraw) drawBase(b); else liveMove(r,x,y);
+}
+function liveMove(r,x,y,asGroup){
+  const l=state.live[r.key]; if(!l) return;
+  if(l.dot){ l.dot.setAttribute("cx",x); l.dot.setAttribute("cy",y); if(!asGroup) l.dot.classList.add("edited"); }
+  l.mg.setAttribute("transform","translate("+(x-l.m.mx)+","+(y-l.m.my)+")");
+  const i=state.inputs&&state.inputs[r.key]; if(i){ i[0].value=x; i[1].value=y; }
+}
+function afterEdit(b){
+  const btn=[...$("letters").children].find(x=>x.dataset.base===b); if(btn) btn.classList.toggle("edited",!!state.overrides[b]||Object.values(state.groups[b]||{}).some(g=>g[0]||g[1]));
+  updateEdCount();
+}
+
+/* ---------- combination tester: real shaping by the browser, with the built font ---------- */
+function buildCombo(){
+  const ed=state.editor, box=$("chips"); box.textContent="";
+  const groups=[["ניקוד ונקודות",cp=>cp>=0x5B0],["טעמים",cp=>cp<0x5B0]];
+  for(const [title,test] of groups){
+    const cps=ed.markcps.filter(test); if(!cps.length) continue;
+    const d=el("details",{open:title.startsWith("ניקוד")},box); el("summary",{textContent:title},d);
+    const w=el("div",{className:"chips"},d);
+    for(const cp of cps){
+      const c=el("button",{className:"chip",title:"U+"+cp.toString(16).toUpperCase().padStart(4,"0")},w); c.dataset.cp=cp;
+      c.setAttribute("aria-pressed",state.combo.has(cp)?"true":"false");
+      const g=el("span",{className:"g",textContent:cpChar(cp)},c); g.style.fontFamily=state.faces.out?"'"+state.faces.out+"'":"";
+      c.append(" "+cpName(cp));
+      c.addEventListener("click",()=>{
+        if(state.combo.has(cp)) state.combo.delete(cp); else { state.combo.add(cp); state.mfilter=String(cp); $("markFilter").value=state.mfilter; }
+        c.setAttribute("aria-pressed",state.combo.has(cp)?"true":"false");
+        if(state.sel) selectBase(state.sel); drawCombo();
+      });
+    }
+  }
+}
+function drawCombo(){
+  if(!state.editor) return;
+  const marks=[...state.combo].sort((a,b)=>a-b).map(c=>String.fromCodePoint(c)).join("");
+  const all=$("cbAll").checked;
+  const letters = all ? Array.from({length:27},(_,i)=>String.fromCodePoint(0x5D0+i)) : [state.sel && chOf(state.sel)].filter(Boolean);
+  const text = letters.map(l=>l+marks).join(" ");
+  for(const [id,key] of [["cbOut","out"],["cbSrc","src"]]){ const e=$(id); e.textContent=text; faceStyle(e,key); }
+}
+
+/* ---------- misc UI ---------- */
+function stressText(){
+  const letters=[]; for(let c=0x5D0;c<=0x5EA;c++) letters.push(String.fromCodePoint(c));
+  const seq=[0x5B4,0x5B8,0x5B6,0x5B5,0x5B7,0x5B9];
+  return letters.map((l,i)=>l+String.fromCodePoint(seq[i%seq.length])+"֖").join(" ");
+}
+$("stress").addEventListener("click",()=>{ $("txt").value=stressText()+"\n"+"בְּרֵאשִׁ֖ית שִׁ֥ין שָׂ֣מַח"; refreshPreview(); });
+$("txt").addEventListener("input",refreshPreview); $("fs").addEventListener("input",refreshPreview);
+$("go").addEventListener("click",()=>{ state.overrides={}; state.groups={}; state.gApplied={}; runBuild(); });
+$("apply").addEventListener("click",runBuild);
+$("resetAll").addEventListener("click",()=>{ state.overrides={}; state.groups={}; buildEditor(); });
+$("markFilter").addEventListener("change",()=>{ state.mfilter=$("markFilter").value; if(state.sel) selectBase(state.sel); });
+$("showAll").addEventListener("change",()=>{ state.showAll=$("showAll").checked; if(state.sel) drawBase(state.sel); });
+$("cbAll").addEventListener("change",drawCombo);
+$("dl").addEventListener("click",()=>{
+  if(!state.out) return;
+  const url=URL.createObjectURL(new Blob([state.out.bytes],{type:"font/ttf"}));
+  const a=document.createElement("a"); a.href=url; a.download=state.out.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+});
+wireDrop("dropSrc","fileSrc","nameSrc","src"); wireDrop("dropDst","fileDst","nameDst","dst");
+refreshPreview();
+
+/* ---------- 5. geometry-only swap (standalone) ---------- */
+state.o = {src:null,dst:null,sel:new Set(),scan:null,out:null,busy:false};
+const oFace = {};
+async function oRegister(key, file){
+  try{ const fam="nk-o"+key+"-"+Date.now(); const ff=new FontFace(fam,file.bytes.slice().buffer); await ff.load(); document.fonts.add(ff); oFace[key]=fam; }
+  catch(e){ oFace[key]=null; }
+}
+function oStatus(msg,cls){ const s=$("oStatus"); s.textContent=msg||""; s.style.color=cls==="err"?"var(--err)":cls==="ok"?"var(--ok)":""; }
+function oRefreshPreview(){
+  const t=$("txt").value, fs=$("fs").value+"px";
+  for(const [id,key] of [["opDst","dst"],["opOut","out"],["opSrc","src"]]){
+    const e=$(id); e.textContent=t; e.style.setProperty("--fs",fs); e.style.fontFamily=oFace[key]?"'"+oFace[key]+"'":"";
+  }
+}
+function oUpdate(){
+  const o=state.o;
+  $("oGo").disabled = !(o.src&&o.dst&&o.scan&&!o.scan.problem&&o.sel.size&&!o.busy);
+  $("oCount").textContent = o.scan ? o.sel.size+" נבחרו" : "";
+  $("oUseSrc").disabled = !state.src; $("oUseOut").disabled = !state.out;
+  $("oDl").disabled = !o.out;
+}
+function oBuildChoices(){
+  const o=state.o, wrap=$("oChoices"); wrap.textContent="";
+  wrap.style.setProperty("--face", oFace.dst ? "'"+oFace.dst+"'" : "inherit");
+  const sc=o.scan; if(!sc){ el("p",{className:"hint",textContent:"טענו פונט מקור ופונט יעד כדי לראות את הסימנים."},wrap); return; }
+  const inS=new Set(sc.src), inD=new Set(sc.dst);
+  for(const cp of ALL_MARK_CPS){
+    const ok=inS.has(cp)&&inD.has(cp);
+    const lb=document.createElement("label");
+    if(!ok){ lb.style.opacity=".45"; lb.title = !inS.has(cp) ? "חסר בפונט המקור" : "חסר בפונט היעד"; }
+    const cb=document.createElement("input"); cb.type="checkbox"; cb.disabled=!ok||!!sc.problem; cb.checked=ok&&o.sel.has(cp); cb.dataset.cp=cp;
+    cb.addEventListener("change",()=>{ if(cb.checked)o.sel.add(cp); else o.sel.delete(cp); oUpdate(); });
+    const g=document.createElement("span"); g.className="mark-char"; g.textContent=cpChar(cp);
+    const n=document.createElement("span"); n.textContent=cpName(cp);
+    lb.append(cb,g,n); wrap.append(lb);
+  }
+}
+async function oScan(){
+  const o=state.o; o.scan=null; o.out=null; o.sel.clear(); $("oReport").hidden=true; oUpdate();
+  if(!(o.src&&o.dst)){ oBuildChoices(); return; }
+  try{
+    oStatus("בודק את הפונטים...");
+    const eng=await getEngine(); if(!eng.scanOutline) throw new Error("המנוע לא תומך בשלב הזה");
+    o.scan=await eng.scanOutline(o.src.bytes,o.dst.bytes);
+    oStatus(o.scan.problem||"", o.scan.problem?"err":"");
+  }catch(e){ console.error(e); oStatus("שגיאה: "+(e.message||e).toString().split("\n").slice(-12).join("\n"),"err"); }
+  oBuildChoices(); oUpdate(); oRefreshPreview();
+}
+async function oTake(key, f){
+  const o=state.o; o[key]=f; $(key==="src"?"nameOSrc":"nameODst").textContent=f.name+" ("+Math.round(f.bytes.length/1024)+" KB)";
+  $(key==="src"?"dropOSrc":"dropODst").classList.add("full");
+  await oRegister(key,f); oFace.out=null; await oScan();
+}
+function oWire(dropId,inputId,key){
+  const d=$(dropId), inp=$(inputId);
+  const take=async f=>{ if(f) await oTake(key,{name:f.name,bytes:new Uint8Array(await f.arrayBuffer())}); };
+  d.addEventListener("click",()=>inp.click());
+  d.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();inp.click();} });
+  inp.addEventListener("change",()=>take(inp.files[0]));
+  d.addEventListener("dragover",e=>{e.preventDefault();d.classList.add("over");});
+  d.addEventListener("dragleave",()=>d.classList.remove("over"));
+  d.addEventListener("drop",e=>{e.preventDefault();d.classList.remove("over");take(e.dataTransfer.files[0]);});
+}
+oWire("dropOSrc","fileOSrc","src"); oWire("dropODst","fileODst","dst");
+$("oUseSrc").addEventListener("click",()=>{ if(state.src) oTake("src",state.src); });
+$("oUseOut").addEventListener("click",()=>{ if(state.out) oTake("dst",state.out); });
+$("oAll").addEventListener("click",()=>{ const o=state.o; if(!o.scan||o.scan.problem) return; const s=new Set(o.scan.src), d=new Set(o.scan.dst);
+  for(const cp of ALL_MARK_CPS) if(s.has(cp)&&d.has(cp)) o.sel.add(cp); oBuildChoices(); oUpdate(); });
+$("oNone").addEventListener("click",()=>{ state.o.sel.clear(); oBuildChoices(); oUpdate(); });
+$("oGo").addEventListener("click",async()=>{
+  const o=state.o; if(!(o.src&&o.dst&&o.sel.size)) return;
+  o.busy=true; oUpdate();
+  try{
+    const eng=await getEngine(); oStatus("מחליף גאומטריה...");
+    await new Promise(r=>setTimeout(r,30));
+    const res=await eng.outline(o.src.bytes,o.dst.bytes,[...o.sel].sort((a,b)=>a-b),{variants:$("oVariants").checked});
+    o.out={name:o.dst.name.replace(/\.(ttf|woff2?)$/i,"")+"-outline.ttf",bytes:res.font};
+    const rep=$("oReport"); rep.hidden=false; rep.textContent=res.json.report.join("\n");
+    await oRegister("out",o.out); oRefreshPreview();
+    oStatus("הושלם. הוחלפו "+res.json.replaced.length+" סימנים.","ok");
+  }catch(e){ console.error(e); oStatus("שגיאה: "+(e.message||e).toString().split("\n").slice(-12).join("\n"),"err"); }
+  finally{ o.busy=false; oUpdate(); }
+});
+$("oDl").addEventListener("click",()=>{
+  const o=state.o; if(!o.out) return;
+  const url=URL.createObjectURL(new Blob([o.out.bytes],{type:"font/ttf"}));
+  const a=document.createElement("a"); a.href=url; a.download=o.out.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+});
+$("txt").addEventListener("input",oRefreshPreview); $("fs").addEventListener("input",oRefreshPreview);
+oBuildChoices(); oRefreshPreview(); oUpdate();
+</script>
+</body>
+</html>
