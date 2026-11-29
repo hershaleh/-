@@ -33,6 +33,7 @@ jobs:
           Copy-Item book.html DesktopApp/Assets/book.html
           Copy-Item nikud-transfer_V3.html DesktopApp/Assets/nikud-transfer_V3.html
           Copy-Item blender_ttf_glyph_editor_4.py DesktopApp/Assets/blender_ttf_glyph_editor_4.py
+          Copy-Item glyph-editor.html DesktopApp/Assets/glyph-editor.html
 
       - name: Publish self-contained application
         run: dotnet publish DesktopApp/UnifiedTools.csproj -c Release -r win-x64 --self-contained true -o publish
