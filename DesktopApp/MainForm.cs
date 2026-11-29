@@ -22,7 +22,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "כלי גופן וספר";
+        Text = "סטודיו עברי";
         MinimumSize = new Size(1050, 680);
         Size = new Size(1440, 900);
         StartPosition = FormStartPosition.CenterScreen;
@@ -64,7 +64,7 @@ public sealed class MainForm : Form
         AddNav("א", "עורך גליפים וגופנים", () => OpenTool("glyph-editor.html", "עורך גליפים וגופנים"));
 
         var footer = new Label {
-            Text = "גרסה ראשונית · עבודה מקומית",
+            Text = "סביבת עבודה · Windows",
             ForeColor = Color.FromArgb(137, 151, 176), Dock = DockStyle.Bottom,
             Height = 34, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 8.5F)
         };
