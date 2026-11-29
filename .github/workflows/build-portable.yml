@@ -10,6 +10,7 @@ on:
       - 'nikud-transfer_V3.html'
       - 'blender_ttf_glyph_editor_4.py'
       - 'glyph-editor.html'
+      - 'tools/**'
       - '.github/workflows/build-portable.yml'
 
 permissions:
