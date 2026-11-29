@@ -39,7 +39,9 @@ jobs:
           New-Item -ItemType Directory -Force DesktopApp/Assets/pyodide | Out-Null
           npm.cmd install --prefix pyodide-temp pyodide@0.27.7 --no-audit --no-fund
           Copy-Item -Recurse -Force pyodide-temp/node_modules/pyodide/* DesktopApp/Assets/pyodide/
-          if (!(Test-Path DesktopApp/Assets/pyodide/pyodide.js)) { throw 'Pyodide runtime files were not found in npm package' }
+          foreach ($file in @('pyodide.js','pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json')) {
+            if (!(Test-Path "DesktopApp/Assets/pyodide/$file")) { throw "Missing Pyodide runtime file: $file" }
+          }
 
       - name: Setup Python
         uses: actions/setup-python@v5
